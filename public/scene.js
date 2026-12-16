@@ -413,6 +413,46 @@ export function createScene(canvas, world, maxAgents = 5000) {
     for (const { mesh } of bearMeshes) { mesh.count = list.length; mesh.instanceMatrix.needsUpdate = true; }
   }
 
+  /* ---------- raiders and their longboat ---------- */
+  const raiderParts = [
+    [new THREE.BoxGeometry(0.5, 0.6, 0.34), mat(0x4b3a55), 0, 0.6, 0],
+    [new THREE.BoxGeometry(0.34, 0.32, 0.32), mat(0xd9a67e), 0, 1.08, 0],
+    [new THREE.ConeGeometry(0.27, 0.32, 8), mat(0x8d939c), 0, 1.38, 0],
+    [new THREE.BoxGeometry(0.46, 0.3, 0.3), mat(0x2b2118), 0, 0.17, 0],
+    [new THREE.CylinderGeometry(0.28, 0.28, 0.08, 10).rotateX(Math.PI / 2), mat(0x9b2f2f), -0.3, 0.68, 0.24],
+    [new THREE.BoxGeometry(0.07, 0.85, 0.07), mat(0x6b4a26), 0.34, 0.78, 0.1],
+    [new THREE.BoxGeometry(0.06, 0.24, 0.28), mat(0xc4ccd4), 0.34, 1.14, 0.2]
+  ].map(([geo, material, x, y, z]) => {
+    const mesh = new THREE.InstancedMesh(geo, material, 64);
+    mesh.frustumCulled = false; mesh.count = 0; scene.add(mesh);
+    return { mesh, offset: new THREE.Matrix4().makeTranslation(x, y, z) };
+  });
+  const longboat = new THREE.Group();
+  const plank = (geo, color, x, y, z) => { const m = new THREE.Mesh(geo, mat(color)); m.position.set(x, y, z); longboat.add(m); return m; };
+  plank(new THREE.BoxGeometry(2.4, 0.8, 6), 0x5b3a1e, 0, 0.3, 0);
+  plank(new THREE.BoxGeometry(2.7, 0.22, 6.2), 0x7a5230, 0, 0.75, 0);
+  for (const end of [1, -1]) {
+    plank(new THREE.ConeGeometry(1.2, 2, 4), 0x5b3a1e, 0, 0.45, end * 3.8).rotation.x = end * Math.PI / 2;
+    plank(new THREE.BoxGeometry(0.22, 1.8, 0.22), 0x3d2712, 0, 1.5, end * 4.3);
+    for (let z = -2; z <= 2; z += 1) plank(new THREE.CylinderGeometry(0.42, 0.42, 0.12, 10).rotateZ(Math.PI / 2), z % 2 ? 0xc9a227 : 0x9b2f2f, end * 1.42, 0.75, z);
+  }
+  plank(new THREE.CylinderGeometry(0.12, 0.14, 4.6, 6), 0x3d2712, 0, 3, 0);
+  for (let i = 0; i < 5; i++) plank(new THREE.BoxGeometry(0.7, 2.5, 0.08), i % 2 ? 0xe8dcc0 : 0x8e2430, (i - 2) * 0.7, 3.8, 0.2);
+  longboat.scale.setScalar(1.15); longboat.visible = false; scene.add(longboat);
+  function drawRaiders(list, boat, t) {
+    list.forEach((b, i) => {
+      root.position.set(b.x, b.walking ? Math.abs(Math.sin(t * 8 + b.id)) * 0.1 : 0, b.z);
+      root.rotation.set(b.walking ? 0 : Math.sin(t * 7 + b.id) * 0.25, b.yaw, 0);
+      root.scale.setScalar(1.3); root.updateMatrix();
+      for (const { mesh, offset } of raiderParts) mesh.setMatrixAt(i, out.multiplyMatrices(root.matrix, offset));
+    });
+    for (const { mesh } of raiderParts) { mesh.count = list.length; mesh.instanceMatrix.needsUpdate = true; }
+    longboat.visible = !!boat;
+    if (!boat) return;
+    longboat.position.set(boat.x, Math.sin(t * 1.7) * 0.12, boat.z);
+    longboat.rotation.set(0, boat.yaw, Math.sin(t * 1.3) * 0.04);
+  }
+
   // Day and night follow the server clock, so everyone has the same sky.
   const DAY = new THREE.Color(0x87b8e8), NIGHT = new THREE.Color(0x3a4a78);
   function drawSky(serverMs, t) {
@@ -458,7 +498,7 @@ export function createScene(canvas, world, maxAgents = 5000) {
     camera.position.copy(controls.target).addScaledVector(dir, distance);
   }
   return {
-    drawAgents, drawBears, setPlot, drawSky, follow, zoomTo, overview, toScreen, camera, controls,
+    drawAgents, drawBears, drawRaiders, setPlot, drawSky, follow, zoomTo, overview, toScreen, camera, controls,
     render() { controls.update(); renderer.render(scene, camera); }
   };
 }

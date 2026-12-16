@@ -176,3 +176,10 @@ button.gold { background: linear-gradient(#ffe39a, #c9972c); border-color: #fff0
   .purse .gold { width: auto; padding: 0 18px; }
   .side .purse button:not([hidden]) { display: inline-block; }
 }
+
+/* the creator's powers */
+#powers { display: grid; gap: 6px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+#powers[hidden], #powerMsg[hidden] { display: none; }
+#powers strong { font-family: var(--title); color: var(--accent); }
+#powers .row button { flex: 1; padding: 6px 4px; font-size: 12px; border-color: #c0392b; }
+#powerMsg { margin: 0; font-size: 13px; }

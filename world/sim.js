@@ -138,11 +138,12 @@ function createSim(opts = {}) {
   }
 
   const bearView = (b) => ({ id: b.id, p: b.p, t0: b.t0, spd: b.spd, dead: b.dead });
-  const raidView = () => raid && { id: raid.id, ends: raid.ends, bears: raid.bears.map(bearView) };
+  const raidView = () => raid && { id: raid.id, kind: raid.kind, boat: raid.boat, ends: raid.ends, bears: raid.bears.map(bearView) };
+  const foe = () => (raid.kind === 'boat' ? 'raider' : 'bear');
 
   function engage(a, bear, now) {
     const at = along(bear.p, bear.t0, bear.spd, now + 1500);   // head for where it is about to be
-    a.foe = bear.id; a.at = null; a.carry = 0; a.act = 'Fighting a bear'; a.anim = 'fight'; a.face = [+at[0].toFixed(1), +at[1].toFixed(1)];
+    a.foe = bear.id; a.at = null; a.carry = 0; a.act = 'Fighting a ' + foe(); a.anim = 'fight'; a.face = [+at[0].toFixed(1), +at[1].toFixed(1)];
     const spot = router.spot({ x: at[0], z: at[1], r: 1.2 }, rnd);
     a.arrive = now + walk(a, spot, now);
     a.end = now + 3000;   // then look again, as the bear has moved
@@ -158,12 +159,12 @@ function createSim(opts = {}) {
     return best;
   };
 
-  function startRaid(now = Date.now()) {
-    if (raid || agents.size < 3) return false;
-    raid = createRaid({ id: ++raidId, now, holders: agents.size, map, router, town, rnd });
+  function startRaid(now = Date.now(), kind = 'bears', summoned = false) {
+    if (raid || agents.size < (summoned ? 1 : 3)) return false;
+    raid = createRaid({ id: ++raidId, now, holders: agents.size, map, router, town, rnd, kind, summoned });
     if (!raid.bears.length) { raid = null; return false; }
     events.push(['raid', raidView()]);
-    log(null, `is under attack by ${raid.bears.length} bears!`, now);
+    log(null, `${summoned ? 'is tested by the King:' : 'is under attack by'} ${raid.bears.length} ${foe()}s!`, now);
     // Up to three defenders for each bear, the nearest workers first.
     const [bx, bz] = raid.bears[0].p[raid.bears[0].p.length - 1];
     const near = Array.from(agents.values()).map((a) => { const [x, z] = along(a.path, a.t0, a.spd, now); return { a, x, z, d: Math.hypot(x - bx, z - bz) }; })
@@ -182,7 +183,7 @@ function createSim(opts = {}) {
     const left = raid.bears.filter((b) => !b.dead).length;
     for (const a of agents.values()) if (a.foe) { a.foe = 0; a.spd = +(a.spd - a.boost).toFixed(2); a.boost = 0; a.end = now; }
     fighting = 0;
-    log(null, left ? `drove off the raid, but ${left} bears got away` : 'defeated every bear!', now);
+    log(null, left ? `drove off the raid, but ${left} ${foe()}s got away` : `defeated every ${foe()}!`, now);
     events.push(['raidEnd', { id: raid.id, won: !left }]);
     raid = null;
   }
@@ -204,11 +205,11 @@ function createSim(opts = {}) {
           hero.kills++;
           if (opts.onKill) opts.onKill(hero.w, hero.kills);
           changed.add(hero);
-          log(hero, 'felled a bear', now);
+          log(hero, 'felled a ' + foe(), now);
         }
       } else if (raid.target >= 0 && along(b.p, b.t0, b.spd, now) === b.p[b.p.length - 1]) {
         town.work(raid.target, -6 * dt);   // a bear that gets through tears at the building
-        if (!raid.damaged) { raid.damaged = true; log(null, `: bears are wrecking the ${town.name(raid.target)}!`, now); }
+        if (!raid.damaged) { raid.damaged = true; log(null, `: ${foe()}s are wrecking the ${town.name(raid.target)}!`, now); }
       }
     }
     if (now >= raid.ends || raid.bears.every((b) => b.dead)) endRaid(now);

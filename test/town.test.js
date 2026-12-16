@@ -48,3 +48,14 @@ test('a raid is fought and ends, and defenders get the credit', () => {
   assert.ok(felled >= bears / 2, `${felled} of ${bears}`);
   assert.ok(Array.from(sim.agents.values()).every((a) => !a.foe && a.spd <= 3.8));
 });
+
+test('a longboat raid sails in first, then is fought like any other', () => {
+  const sim = realm(6);
+  let t = 1e6;
+  assert.ok(sim.startRaid(t, 'boat', true));
+  const raid = sim.raid();
+  assert.strictEqual(raid.kind, 'boat');
+  assert.ok(raid.boat.t1 > t && raid.bears.every((b) => b.t0 >= raid.boat.t1));
+  assert.strictEqual(sim.realm().raid.boat.t1, raid.boat.t1);
+  while (sim.raid()) sim.tick(t += 500);
+});

@@ -119,6 +119,16 @@ test('a devnet launch is listed beside a mainnet coin, each read from its own ne
     assert.strictEqual((await post(`/api/coins/${main}/task`, { task: 'farm' }, session)).status, 409);   // holds none of that coin
     assert.strictEqual(JSON.parse(fs.readFileSync(path.join(dir, 'agent-world.json'))).records[mint][wallet][4], 'farm');
 
+    // The creator may raid their own realm, once per cooldown. Nobody may raid another's.
+    const raid = (ca, body, token) => post(`/api/coins/${ca}/raid`, body, token);
+    await new Promise((r) => setTimeout(r, 2100));
+    assert.strictEqual((await raid(mint, { kind: 'boat' }, 'nope')).status, 401);
+    assert.strictEqual((await raid(main, { kind: 'boat' }, session)).status, 403);
+    await new Promise((r) => setTimeout(r, 2100));
+    assert.strictEqual((await raid(mint, { kind: 'boat' }, session)).status, 200);
+    await new Promise((r) => setTimeout(r, 2100));
+    assert.strictEqual((await raid(mint, { kind: 'bears' }, session)).status, 429);
+
     const removed = await fetch(`${base}/api/admin/coins/${mint}?erase=1`, { method: 'DELETE', headers: { 'x-admin-token': 'pw' } });
     assert.strictEqual(removed.status, 200);
     assert.strictEqual((await fetch(base + new URL(saved.uri).pathname)).status, 404);

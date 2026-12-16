@@ -119,6 +119,7 @@ function save() {
 }
 setInterval(save, 30000);
 // Bears also turn up on their own now and then, in realms somebody is watching.
+const COOLDOWN_MS = num(env.RAID_COOLDOWN_SECONDS, 600, 0, 86400) * 1000;
 const RAID_MINUTES = num(env.RAID_MINUTES, 6, 0, 1440);
 if (RAID_MINUTES) setInterval(() => { for (const coin of coins.values()) if (coin.viewers.size) coin.sim.startRaid(); }, RAID_MINUTES * 60000);
 for (const signal of ['SIGTERM', 'SIGINT']) process.on(signal, () => { save(); process.exit(0); });
@@ -201,7 +202,7 @@ const coinSummary = ([ca, c]) => ({ ca, name: c.config.name, symbol: c.config.sy
   cluster: c.config.cluster || null, image: c.config.image || null, launched: !!c.config.meta, market: market.get(ca), holders: c.status.holders, agents: c.sim.agents.size, error: c.status.error });
 const worldFor = (ca, coin) => Object.assign(coin.sim.worldInfo(), {
   site: SITE_NAME, name: coin.config.name, symbol: coin.config.symbol, demo: ca === 'demo',
-  token: ca === 'demo' ? null : { ca, cluster: coin.config.cluster }, image: coin.config.image || null
+  token: ca === 'demo' ? null : { ca, cluster: coin.config.cluster }, image: coin.config.image || null, creator: coin.config.creator || null
 });
 
 /* ---------- admin ---------- */
@@ -277,6 +278,20 @@ async function launchApi(req, res, route) {
     if (rpc) { const out = await launchpad.proxy(rpc[1], body, ip); return reply(req, res, out.status, 'application/json; charset=utf-8', out.text); }
     if (route === '/api/claim/challenge') return json(req, res, 200, claims.challenge(body, ip));
     if (route === '/api/claim/session') return json(req, res, 200, claims.session(body));
+    // Only the wallet that created a coin may send a raid on its realm, and not too often.
+    const attack = route.match(/^\/api\/coins\/([A-Za-z0-9]{4,44})\/raid$/);
+    if (attack) {
+      const coin = coins.get(attack[1]);
+      if (!coin) return json(req, res, 404, { error: 'No world for that coin.' });
+      const wallet = claims.order(token);
+      if (!coin.config.creator || wallet !== coin.config.creator) return json(req, res, 403, { error: 'Only the creator of this coin can do that.' });
+      if (body.kind !== 'bears' && body.kind !== 'boat') return json(req, res, 400, { error: 'Send bears or a boat.' });
+      const wait = Math.ceil(((coin.summonedAt || 0) + COOLDOWN_MS - Date.now()) / 1000);
+      if (wait > 0) return json(req, res, 429, { error: `Your next raid is ready in ${wait > 90 ? Math.ceil(wait / 60) + ' minutes' : wait + ' seconds'}.` });
+      if (!coin.sim.startRaid(Date.now(), body.kind, true)) return json(req, res, 409, { error: 'A raid is already under way, or nobody is here to fight it.' });
+      coin.summonedAt = Date.now();
+      return json(req, res, 200, { ok: true });
+    }
     const order = route.match(/^\/api\/coins\/([A-Za-z0-9]{4,44})\/task$/);
     if (order) {
       const coin = coins.get(order[1]);
@@ -344,7 +359,7 @@ const server = http.createServer((req, res) => {
   res.setHeader('Referrer-Policy', 'no-referrer');
   const route = req.url.split('?')[0];
   if (route.startsWith('/api/admin/')) return admin(req, res, route);
-  if (req.method === 'POST' && /^\/api\/(launch|claim|rpc)\/|^\/api\/coins\/\w+\/task$/.test(route)) return launchApi(req, res, route);
+  if (req.method === 'POST' && /^\/api\/(launch|claim|rpc)\/|^\/api\/coins\/\w+\/(task|raid)$/.test(route)) return launchApi(req, res, route);
   if (req.method !== 'GET' && req.method !== 'HEAD') return reply(req, res, 405, 'text/plain', 'Method not allowed');
   if (route === '/healthz') return json(req, res, 200, { ok: true, coins: coins.size, viewers: viewerCount() });
   const cap = route.match(/^\/api\/coins\/([A-Za-z0-9]{4,44})\/market$/);

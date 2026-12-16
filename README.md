@@ -71,6 +71,10 @@ The launch form asks what to do once the coin exists: stay on the page, go to th
 
 The button in the front page's menu lists the visitor's workers and fills in **Find my worker**. It reads the public address only; nothing is signed.
 
+## The King's powers
+
+The wallet that created a coin can send a bear pack or a longboat of raiders at its realm: press **Claim my agent** on the realm page and sign with that wallet. One raid every 10 minutes (`RAID_COOLDOWN_SECONDS`). Coins added on `/admin` need the creator wallet filled in.
+
 ## Market cap
 
 Shown on each realm and its card. Mainnet coins are read from [DexScreener](https://dexscreener.com), in dollars. Devnet coins, and mainnet coins it does not list yet, are priced from their LaunchLab pool while on the bonding curve. `MARKET=off` turns it off.

@@ -4,7 +4,7 @@ import { findWallet, connect, sign, NO_WALLET } from './wallet.js';
 const $ = (id) => document.getElementById(id);
 const KEY = 'agentClaim';
 
-export function setupClaim({ ca, stations, onClaimed, onFollow }) {
+export function setupClaim({ ca, creator, stations, onClaimed, onFollow }) {
   const box = $('claim'), button = $('claimButton'), orders = $('orders'), task = $('task'), note = $('claimMsg');
   let claim = null;
   try { claim = JSON.parse(localStorage.getItem(KEY)); } catch (e) { /* storage blocked */ }
@@ -22,6 +22,7 @@ export function setupClaim({ ca, stations, onClaimed, onFollow }) {
   };
   // Shows the order list once signed in and the wallet's agent is in this realm.
   function show(agent) {
+    $('powers').hidden = !(claim && creator && claim.wallet === creator);
     const mine = !!(claim && agent);
     orders.hidden = !mine;
     button.textContent = claim ? 'Use another wallet' : 'Claim my agent';
@@ -40,9 +41,22 @@ export function setupClaim({ ca, stations, onClaimed, onFollow }) {
       const { nonce, message } = await post('/api/claim/challenge', { wallet: address });
       const { token } = await post('/api/claim/session', { wallet: address, nonce, signature: await sign(wallet, message) });
       remember({ wallet: address, token });
-      if (!onClaimed(address)) say('That wallet holds none of this coin, so it has no agent here yet.');
+      const found = onClaimed(address);
+      $('powers').hidden = address !== creator;
+      if (!found && address !== creator) say('That wallet holds none of this coin, so it has no agent here yet.');
     } catch (e) { say(e.code === 4001 ? 'You declined the request.' : e.message); }
     finally { button.disabled = false; }
+  });
+  for (const b of document.querySelectorAll('[data-raid]')) b.addEventListener('click', async () => {
+    const out = $('powerMsg'), tell = (text) => { out.textContent = text; out.hidden = false; };
+    b.disabled = true;
+    try {
+      await post('/api/coins/' + ca + '/raid', { kind: b.dataset.raid }, claim && claim.token);
+      tell(b.dataset.raid === 'boat' ? 'A longboat is sailing in.' : 'The bears are coming.');
+    } catch (e) {
+      if (e.status === 401) { remember(null); $('powers').hidden = true; say(e.message); }
+      tell(e.message);
+    } finally { b.disabled = false; }
   });
   task.addEventListener('change', async () => {
     say('');

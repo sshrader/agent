@@ -60,13 +60,13 @@ function setSummary(s) {
   $('age').textContent = `${s.age} · ${s.built} buildings` + (s.next ? ` · ${s.next.name} at ${s.next.need} holders` : '');
 }
 function setRaid(r) {
-  raid = r && { id: r.id, ends: r.ends, bears: new Map(r.bears.map((b) => [b.id, b])) };
+  raid = r && { id: r.id, kind: r.kind, boat: r.boat, ends: r.ends, bears: new Map(r.bears.map((b) => [b.id, b])) };
   showRaid();
 }
 function showRaid() {
   const left = raid ? Array.from(raid.bears.values()).filter((b) => !b.dead).length : 0;
   $('raid').hidden = !left;
-  if (left) $('raid').textContent = `Bear raid! ${left} left. Tap to watch.`;
+  if (left) $('raid').textContent = `${raid.kind === 'boat' ? 'Longboat raid' : 'Bear raid'}! ${left} left. Tap to watch.`;
 }
 function bears(now) {
   if (!raid) return [];
@@ -86,12 +86,20 @@ function bears(now) {
   return out;
 }
 
+// Where the longboat is: sailing in, then lying off the beach until the raid is over.
+function boat(now) {
+  const b = raid && raid.boat;
+  if (!b) return null;
+  const f = Math.max(0, Math.min(1, (now - b.t0) / (b.t1 - b.t0))), e = 1 - (1 - f) * (1 - f);
+  return { x: b.from[0] + (b.to[0] - b.from[0]) * e, z: b.from[1] + (b.to[1] - b.from[1]) * e, yaw: Math.atan2(b.to[0] - b.from[0], b.to[1] - b.from[1]), sailing: f < 1 };
+}
+
 let claim = null;
 const mineAgent = () => { const w = claim && claim.wallet(); return w ? Array.from(agents.values()).find((a) => a.w === w) || null : null; };
 const showMine = () => { if (claim) claim.show(mineAgent()); };
 
 $('raid').addEventListener('click', () => {
-  const [bear] = bears(serverNow());
+  const bear = bears(serverNow())[0] || boat(serverNow());
   if (!bear) return;
   followAgent(null);
   scene.zoomTo(bear, 24);
@@ -143,7 +151,7 @@ $('overview').addEventListener('click', () => { say(''); followAgent(null); scen
 $('feedToggle').addEventListener('click', () => { const min = $('activity').classList.toggle('min'); $('feedToggle').setAttribute('aria-expanded', String(!min)); });
 
 /* ---------- leaderboards ---------- */
-const NOTES = { defenders: 'Bears felled.', holders: 'Biggest balances.', longest: 'Time holding, counted from when this site first saw the wallet.', workers: 'Crates delivered to the Market.' };
+const NOTES = { defenders: 'Enemies felled.', holders: 'Biggest balances.', longest: 'Time holding, counted from when this site first saw the wallet.', workers: 'Crates delivered to the Market.' };
 async function drawBoard() {
   if ($('board').hidden || document.hidden) return;
   const shown = tab;
@@ -304,7 +312,7 @@ async function start() {
     setInterval(showCap, 30000);
   }
   // The demo's holders are made up, so there is nothing to claim there.
-  if (!world.demo && !embed) claim = setupClaim({ ca: location.pathname.split('/')[2], stations: world.stations, onFollow: () => { const a = mineAgent(); if (a) { say(''); followAgent(a); } }, onClaimed: (w) => {
+  if (!world.demo && !embed) claim = setupClaim({ creator: world.creator, ca: location.pathname.split('/')[2], stations: world.stations, onFollow: () => { const a = mineAgent(); if (a) { say(''); followAgent(a); } }, onClaimed: (w) => {
     const a = mineAgent();
     showMine();
     if (a) followAgent(a);
@@ -325,7 +333,8 @@ async function start() {
     list.length = 0;
     for (const a of agents.values()) { place(a, now); list.push(a); }
     scene.drawAgents(list, t);
-    scene.drawBears(bears(now), t);
+    scene.drawBears(raid && raid.kind === 'boat' ? [] : bears(now), t);
+    scene.drawRaiders(raid && raid.kind === 'boat' ? bears(now) : [], boat(now), t);
     scene.drawSky(now, t);
     const me = agents.get(followId);
     scene.follow(me, t);
@@ -337,7 +346,7 @@ async function start() {
       $('cAct').textContent = activity(me);
       $('cAddr').textContent = me.w;
       $('cHold').textContent = me.rank ? `Holds ${amount(me.bal)} ${world.symbol} (${percent(me.pct)} of supply), #${me.rank} holder` : '';
-      $('cDone').textContent = `Crates delivered: ${me.done} · Bears felled: ${me.kills}`;
+      $('cDone').textContent = `Crates delivered: ${me.done} · Enemies felled: ${me.kills}`;
     }
   }
   requestAnimationFrame(frame);
