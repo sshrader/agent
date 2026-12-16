@@ -1,0 +1,97 @@
+'use strict';
+// Real holders: reads every token account of one mint and returns the wallets that hold it. Read-only: no keys, nothing is signed.
+const { PublicKey } = require('@solana/web3.js');
+
+const TOKEN_PROGRAMS = ['TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA', 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb'];
+const PUBLIC_DEVNET = 'https://api.devnet.solana.com';
+
+// Same variables as TechPad: CLUSTER=mainnet uses RPC_URL, anything else is devnet.
+function rpcFor(env) {
+  if (env.CLUSTER === 'mainnet') {
+    const url = (env.RPC_URL || '').trim();
+    if (!url) throw new Error('CLUSTER=mainnet needs RPC_URL');
+    return { cluster: 'mainnet', url };
+  }
+  return { cluster: 'devnet', url: (env.DEVNET_RPC_URL || '').trim() || PUBLIC_DEVNET };
+}
+
+// Error messages never include the RPC address, because it usually carries a private key.
+async function call(url, method, params) {
+  let res, body;
+  try {
+    res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }), signal: AbortSignal.timeout(30000) });
+    body = await res.json();
+  } catch (e) { throw new Error(`${method}: no usable answer from the RPC${res ? ` (HTTP ${res.status})` : ''}`); }
+  if (body.error) throw new Error(`${method}: ${String(body.error.message).replace(/https?:\/\/\S+/g, '[url]').slice(0, 160)}`);
+  return body.result;
+}
+
+// [owner, amount] for every token account of the mint.
+async function tokenAccounts(url, mint, program) {
+  try {
+    const filters = [{ memcmp: { offset: 0, bytes: mint } }];
+    if (program === TOKEN_PROGRAMS[0]) filters.push({ dataSize: 165 });
+    const rows = await call(url, 'getProgramAccounts', [program, { commitment: 'confirmed', encoding: 'base64', dataSlice: { offset: 32, length: 40 }, filters }]);
+    return rows.map((r) => {
+      const data = Buffer.from(r.account.data[0], 'base64');
+      return [new PublicKey(data.subarray(0, 32)).toBase58(), data.readBigUInt64LE(32)];
+    });
+  } catch (first) {
+    // Some providers refuse the call above for popular coins but offer a paged one (Helius and others).
+    const out = [];
+    try {
+      for (let page = 1; page <= 100; page++) {
+        const r = await call(url, 'getTokenAccounts', { mint, limit: 1000, page });
+        for (const a of r.token_accounts) out.push([a.owner, BigInt(a.amount)]);
+        if (r.token_accounts.length < 1000) return out;
+      }
+    } catch (e) { throw first; }
+    throw new Error('This coin has too many token accounts to read');
+  }
+}
+
+// Adds up each wallet's accounts, drops small and excluded ones, and lists the biggest holders first.
+// Addresses that are not on the curve belong to programs (the LaunchLab and Raydium pool vaults), not to people.
+function rankHolders(accounts, { minUnits = 1n, exclude = new Set() } = {}) {
+  const sums = new Map();
+  for (const [owner, amount] of accounts) sums.set(owner, (sums.get(owner) || 0n) + amount);
+  return Array.from(sums)
+    .filter(([w, v]) => v >= minUnits && !exclude.has(w) && PublicKey.isOnCurve(new PublicKey(w).toBytes()))
+    .sort((a, b) => (b[1] > a[1] ? 1 : b[1] < a[1] ? -1 : 0))
+    .map(([w]) => w);
+}
+
+// Turns "1.5" tokens into base units without rounding trouble.
+function toUnits(text, decimals) {
+  const m = String(text || '').trim().match(/^(\d*)(?:\.(\d*))?$/);
+  if (!m) throw new Error('MIN_HOLD must be a plain number');
+  const units = BigInt((m[1] || '0') + (m[2] || '').padEnd(decimals, '0').slice(0, decimals));
+  return units > 0n ? units : 1n;
+}
+
+async function readMint(url, mint, cluster) {
+  const info = await call(url, 'getAccountInfo', [mint, { commitment: 'confirmed', encoding: 'jsonParsed' }]);
+  if (!info.value) throw new Error(`That CA does not exist on ${cluster}. Check TOKEN_CA and CLUSTER.`);
+  const parsed = info.value.data && info.value.data.parsed;
+  if (!TOKEN_PROGRAMS.includes(info.value.owner) || !parsed || parsed.type !== 'mint') throw new Error('TOKEN_CA is not a token mint');
+  return { program: info.value.owner, decimals: parsed.info.decimals };
+}
+
+// Polls the chain. A failed read keeps the last good list, so an RPC hiccup never removes anyone.
+function chainHolders({ url, cluster, mint, minHold, exclude, everyMs, limit }, onHolders, onStatus) {
+  let info = null, timer = null, stopped = false, failed = false;
+  async function read() {
+    try {
+      info = info || await readMint(url, mint, cluster);
+      const holders = rankHolders(await tokenAccounts(url, mint, info.program), { minUnits: toUnits(minHold, info.decimals), exclude });
+      onHolders(holders.slice(0, limit));
+      onStatus({ holders: holders.length, error: null });
+      failed = false;
+    } catch (e) { failed = true; onStatus({ error: e.message }); }
+    if (!stopped) timer = setTimeout(read, failed ? Math.min(everyMs, 10000) : everyMs);   // try again sooner after a failure
+  }
+  read();
+  return () => { stopped = true; clearTimeout(timer); };
+}
+
+module.exports = { chainHolders, rankHolders, rpcFor, toUnits };

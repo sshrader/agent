@@ -2,7 +2,7 @@
 
 A Solana launchpad idea: every holder of a coin gets an AI-styled agent that lives in a shared 3D world, walks around and works.
 
-**This first build is the world only.** The holders are **simulated**: no coin is minted and no chain is read. Agents follow scripted
+Set `TOKEN_CA` to show a real coin's holders; without it the holders are **simulated**. No coin is minted here. Agents follow scripted
 routines (walk, work, deliver); no AI model is involved yet.
 
 ## Run
@@ -25,7 +25,8 @@ Needs Node 20 or newer.
 | `server.js` | Web server and live stream |
 | `world/map.js` | The island, the places and walking routes |
 | `world/sim.js` | Agents: spawning, jobs, removal |
-| `world/holders.js` | Where the holder list comes from (simulated for now) |
+| `world/holders.js` | Simulated holders |
+| `world/chain-holders.js` | Real holders of `TOKEN_CA`, read from Solana |
 | `public/scene.js` | 3D drawing |
 | `public/app.js` | Live connection, search, follow, labels |
 
@@ -35,6 +36,20 @@ Needs Node 20 or newer.
 2. Under Settings > Networking, press **Generate Domain**.
 
 Run one instance only: the world lives in that process's memory, and a restart starts it again.
+
+## Real holders
+
+| Variable | Meaning |
+|---|---|
+| `TOKEN_CA` | The coin's contract address |
+| `CLUSTER` | `mainnet` uses `RPC_URL`; anything else reads devnet |
+| `RPC_URL` | Private mainnet RPC (kept on the server) |
+| `DEVNET_RPC_URL` | Optional devnet RPC |
+| `MIN_HOLD` | Tokens a wallet needs for an agent (default: any amount) |
+| `HOLDER_POLL_SECONDS` | How often holders are read (default 30, lowest 10) |
+| `EXCLUDE_WALLETS` | Comma-separated wallets that get no agent |
+
+Program-owned addresses (LaunchLab and Raydium pool vaults) get no agent; so neither do smart-contract wallets. A failed read keeps the last list.
 
 ## Settings (all optional)
 
@@ -48,6 +63,5 @@ Run one instance only: the world lives in that process's memory, and a restart s
 
 ## Next steps
 
-1. **Real holders:** read the mint's token accounts on a schedule and pass the owners to `sim.sync()`. Leave out the LaunchLab pool vaults and set a minimum holding, or dust wallets can fill the world.
-2. **Launch:** create the coin on Raydium LaunchLab (TechPad's `src/launch.js` has the code), then point the holder reader at that mint.
-3. **Many coins:** one world (or district) per launched coin.
+1. **Launch:** create the coin on Raydium LaunchLab (TechPad's `src/launch.js` has the code), then point the holder reader at that mint.
+2. **Many coins:** one world (or district) per launched coin.

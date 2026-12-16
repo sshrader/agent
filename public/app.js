@@ -42,7 +42,19 @@ function place(a, now) {
 const activity = (a) => (a.walking && a.st && !a.carry ? 'Walking to ' + world.stations.find((s) => s.id === a.st).name : a.act);
 
 /* ---------- panels ---------- */
-function setCounts(d) { $('nAgents').textContent = d.total.toLocaleString(); $('nViewers').textContent = d.viewers.toLocaleString(); }
+function setCounts(d) {
+  $('nAgents').textContent = d.total.toLocaleString(); $('nViewers').textContent = d.viewers.toLocaleString();
+  if (d.chain !== undefined) setChain(d.chain, d.total);
+}
+function setChain(c, total) {
+  if (!c) return;
+  let text = '', bad = false;
+  if (c.error) { bad = true; text = 'Could not read holders: ' + c.error; }
+  else if (c.holders === null) text = 'Reading holders...';
+  else if (c.holders > total) text = `Showing the ${total.toLocaleString()} largest of ${c.holders.toLocaleString()} holders.`;
+  else if (!c.holders) text = 'No holders found yet.';
+  $('chain').textContent = text; $('chain').classList.toggle('bad', bad); $('chain').hidden = !text;
+}
 function addFeed(items) {
   for (const f of items) {
     const li = document.createElement('li'), b = document.createElement('b');
@@ -151,6 +163,10 @@ function connect() {
 async function start() {
   world = await (await fetch('/api/world')).json();
   document.title = world.name; $('title').textContent = world.name; $('demo').hidden = !world.demo;
+  if (world.token) {
+    $('ca').textContent = world.token.ca + (world.token.cluster === 'devnet' ? ' (devnet)' : '');
+    $('coin').hidden = false;
+  }
   const canvas = $('world');
   try { scene = createScene(canvas, world); }
   catch (e) { $('conn').textContent = '3D is not available in this browser'; return; }
