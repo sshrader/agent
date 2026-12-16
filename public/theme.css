@@ -62,7 +62,7 @@ button.gold { background: linear-gradient(#ffe39a, #c9972c); border-color: #fff0
 /* coin launcher */
 .launch fieldset { border: 0; margin: 0; padding: 0; display: grid; gap: 12px; }
 .launch label { display: grid; gap: 4px; font-size: 14px; }
-.launch input, .launch textarea { font: inherit; width: 100%; box-sizing: border-box; padding: 9px 10px; border-radius: 6px; border: 1px solid #8a6a2f; background: #1b130a; color: #f4e7c5; }
+.launch input, .launch textarea, .launch select { font: inherit; width: 100%; box-sizing: border-box; padding: 9px 10px; border-radius: 6px; border: 1px solid #8a6a2f; background: #1b130a; color: #f4e7c5; }
 .launch input[type=file] { padding: 6px; }
 .launch .two { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
 .launch .net { margin-top: 0; font-weight: 600; }

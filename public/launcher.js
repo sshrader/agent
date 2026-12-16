@@ -44,19 +44,33 @@ form.image.addEventListener('change', async () => {
   catch (e) { form.image.value = ''; step(e.message)('err'); }
 });
 
+const GMGN = 'https://gmgn.ai/sol/token/';
+// GMGN is opened in a tab made while the click still counts, or the browser would block it. The tab says what it waits for.
+function waitingTab() {
+  let tab = null;
+  try {
+    tab = window.open('about:blank', '_blank');
+    tab.document.title = 'Waiting for your coin';
+    tab.document.body.textContent = 'Approve the launch in your wallet. This tab then opens your coin on GMGN.';
+  } catch (e) { /* blocked: the link after the launch still works */ }
+  return tab;
+}
+
 // Asks the server to list a launched coin, with a button to try again if the network is slow to show it.
-async function list(result, token) {
+async function list(result, token, after) {
   const s = step('Open the realm');
   done.replaceChildren();
   try {
     await post('/api/launch/listed', { mint: result.mint, signature: result.signature }, token);
     s('ok', 'Your realm is open');
     done.append(link('Enter your realm', '/c/' + result.mint));
+    if (info.cluster === 'mainnet') done.append(link('Open in GMGN', GMGN + result.mint));
+    if (after === 'realm') location.assign('/c/' + result.mint);
   } catch (e) {
     s('err', e.message);
     const again = document.createElement('button');
     again.type = 'button'; again.className = 'gold'; again.textContent = 'List my coin';
-    again.addEventListener('click', () => { again.disabled = true; list(result, token); });
+    again.addEventListener('click', () => { again.disabled = true; list(result, token, after); });
     done.append('Coin address: ' + result.mint + ' ', again);
   }
 }
@@ -66,7 +80,8 @@ form.addEventListener('submit', async (event) => {
   log.replaceChildren(); done.replaceChildren();
   const fields = $('fields');
   fields.disabled = true;
-  let current = null;
+  let current = null, tab = null;
+  const after = form.elements.after.value;
   const begin = (label) => (current = step(label));
   try {
     const wallet = findWallet();
@@ -77,6 +92,7 @@ form.addEventListener('submit', async (event) => {
     if (!(buy >= 0 && buy <= info.maxBuy)) throw new Error('The first buy must be between 0 and ' + info.maxBuy + ' SOL.');
     const name = form.elements.name.value.trim(), symbol = form.symbol.value.trim();
 
+    if (after === 'gmgn') tab = waitingTab();
     let s = begin('Connect wallet');
     const user = await connect(wallet);
     s('ok', user.slice(0, 4) + '...' + user.slice(-4));
@@ -97,13 +113,21 @@ form.addEventListener('submit', async (event) => {
       cluster: info.cluster, wallet, user, programId: info.program, platformId: info.platformId,
       coins: [{ id, name, symbol, uri, buySol: buy }]
     }, begin);
-    if (result.ok || result.unknown) await list(result, token);
+    if (result.ok && tab && !tab.closed) {
+      try { tab.opener = null; } catch (e) { /* already cut */ }
+      tab.location.href = GMGN + result.mint;
+      tab = null;
+    }
+    if (result.ok || result.unknown) await list(result, token, after);
   } catch (e) {
     console.error(e);
     const text = e && e.code === 4001 ? 'You declined the request.' : (e && e.message) || String(e);
     // The kit marks its own failed steps; anything else is reported on the step that was running.
     if (!log.querySelector('li.err')) (current || step('Could not launch'))('err', text);
-  } finally { fields.disabled = false; }
+  } finally {
+    if (tab) tab.close();   // the coin did not launch
+    fields.disabled = false;
+  }
 });
 
 (async () => {
@@ -114,6 +138,12 @@ form.addEventListener('submit', async (event) => {
     net.textContent = 'Devnet test mode: coins made here use free test SOL and are worth nothing. ';
     net.append(link('Get test SOL', 'https://faucet.solana.com'));
   } else net.textContent = 'Live on mainnet: launching spends real SOL and cannot be undone. Coins can lose all their value.';
+  // GMGN only shows real coins, so there is nothing to open for a devnet one.
+  if (info.cluster !== 'mainnet') {
+    const gmgn = form.elements.after.querySelector('[value="gmgn"]');
+    gmgn.disabled = true;
+    gmgn.textContent += ' (mainnet only)';
+  }
   form.buy.max = info.maxBuy;
   $('fields').disabled = false;
 })();
