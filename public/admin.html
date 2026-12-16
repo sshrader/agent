@@ -21,6 +21,7 @@
     <p id="temp" class="warn" hidden>No Railway volume is attached, so coins and leaderboards are lost on the next redeploy.</p>
     <form id="add">
       <label>Contract address (CA)<input id="ca" required autocomplete="off" spellcheck="false"></label>
+      <label>Network<select id="cluster"><option value="">Default (CLUSTER setting, or the coin's current one)</option><option value="mainnet">Mainnet</option><option value="devnet">Devnet</option></select></label>
       <label>Name<input id="name" maxlength="40"></label>
       <label>Ticker<input id="symbol" maxlength="12"></label>
       <label>Minimum tokens held for an agent (blank = any amount)<input id="minHold" inputmode="decimal"></label>

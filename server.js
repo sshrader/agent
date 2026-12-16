@@ -11,7 +11,8 @@ const { createCoin } = require('./world/coin');
 const { createStore } = require('./world/store');
 const { LAYOUT } = require('./world/plots');
 const { demoHolders } = require('./world/holders');
-const { chainHolders, readMint, readName, rpcFor, toUnits } = require('./world/chain-holders');
+const { chainHolders, defaultCluster, readMint, readName, rpcFor, toUnits } = require('./world/chain-holders');
+const { createLaunchpad } = require('./world/launchpad');
 
 const env = process.env;
 const num = (v, def, lo, hi) => (v === undefined || v === '' || !Number.isFinite(Number(v)) ? def : Math.max(lo, Math.min(hi, Number(v))));
@@ -20,7 +21,7 @@ const HOST = env.HOST || '0.0.0.0';
 const DATA_DIR = env.DATA_DIR || env.RAILWAY_VOLUME_MOUNT_PATH || (fs.existsSync('/data') ? '/data' : path.join(__dirname, 'data'));
 const TEMPORARY = !!env.RAILWAY_ENVIRONMENT && !env.RAILWAY_VOLUME_MOUNT_PATH;   // Railway with no volume: saves are lost on redeploy
 const ADMIN_TOKEN = String(env.ADMIN_TOKEN || '').trim();
-const MAX_COINS = num(env.MAX_COINS, 20, 1, 200);
+const MAX_COINS = num(env.MAX_COINS, 50, 1, 200);
 const MAX_AGENTS = num(env.MAX_AGENTS, 2000, 1, 5000);
 const DEMO_HOLDERS = Math.floor(num(env.DEMO_HOLDERS, 150, 1, MAX_AGENTS));
 const DEMO_CHURN_SECONDS = num(env.DEMO_CHURN_SECONDS, 4, 1, 3600);
@@ -65,8 +66,9 @@ function start(config) {
     coin.stop = demoHolders({ count: DEMO_HOLDERS, everyMs: DEMO_CHURN_SECONDS * 1000 }, (list, mint) => { coin.update(list, mint); coin.status = { holders: list.length, error: null }; });
   } else {
     let url, cluster;
-    try { ({ url, cluster } = rpcFor(env)); } catch (e) { coin.status.error = e.message; coin.stop = () => {}; coins.set(config.ca, coin); return coin; }
-    coin.stop = chainHolders({ url, cluster, mint: config.ca, minHold: config.minHold, exclude: EXCLUDE_WALLETS, everyMs: HOLDER_POLL_SECONDS * 1000 },
+    try { ({ url, cluster } = rpcFor(env, config.cluster)); } catch (e) { coin.status.error = e.message; coin.stop = () => {}; coins.set(config.ca, coin); return coin; }
+    coin.stop = chainHolders({ url, cluster, mint: config.ca, minHold: config.minHold, exclude: EXCLUDE_WALLETS,
+      everyMs: () => HOLDER_POLL_SECONDS * (coin.viewers.size ? 1000 : 4000) },   // realms nobody is watching are read less often
       (list, mint) => coin.update(list, mint),
       (status) => {
         if (status.error && status.error !== coin.status.error) console.error(`${config.symbol}: holder read failed: ${status.error}`);
@@ -99,7 +101,8 @@ const envCa = String(env.TOKEN_CA || '').trim();
 if (envCa && !CA_RE.test(envCa)) throw new Error('TOKEN_CA is not a Solana address');
 toUnits(env.MIN_HOLD || '0', 0);
 if (envCa && !saved.coins.some((c) => c.ca === envCa)) saved.coins.push({ ca: envCa, name: clean(env.TOKEN_NAME, 40) || envCa.slice(0, 4) + '...' + envCa.slice(-4), symbol: clean(env.TOKEN_SYMBOL, 12) || 'COIN', minHold: env.MIN_HOLD || '0', addedAt: Date.now() });
-for (const c of saved.coins) start(c);
+// Coins saved before each had its own network were all read from CLUSTER, so they keep it.
+for (const c of saved.coins) start(Object.assign(c, { cluster: c.cluster || defaultCluster(env) }));
 demoIfEmpty();
 
 function save() {
@@ -150,6 +153,8 @@ const FILES = {
   '/app.js': [path.join(PUBLIC, 'app.js'), 'text/javascript'],
   '/scene.js': [path.join(PUBLIC, 'scene.js'), 'text/javascript'],
   '/home.js': [path.join(PUBLIC, 'home.js'), 'text/javascript'],
+  '/launcher.js': [path.join(PUBLIC, 'launcher.js'), 'text/javascript'],
+  '/launch-kit.js': [path.join(__dirname, 'dist', 'launch.js'), 'text/javascript'],
   '/admin.js': [path.join(PUBLIC, 'admin.js'), 'text/javascript'],
   '/style.css': [path.join(PUBLIC, 'style.css'), 'text/css'],
   '/intro.css': [path.join(PUBLIC, 'intro.css'), 'text/css'],
@@ -182,10 +187,11 @@ function json(req, res, status, data) {
   reply(req, res, status, 'application/json; charset=utf-8', body, body.length > 1400 ? zlib.gzipSync(body) : null);
 }
 
-const coinSummary = ([ca, c]) => ({ ca, name: c.config.name, symbol: c.config.symbol, demo: ca === 'demo', holders: c.status.holders, agents: c.sim.agents.size, error: c.status.error });
+const coinSummary = ([ca, c]) => ({ ca, name: c.config.name, symbol: c.config.symbol, demo: ca === 'demo',
+  cluster: c.config.cluster || null, image: c.config.image || null, launched: !!c.config.meta, holders: c.status.holders, agents: c.sim.agents.size, error: c.status.error });
 const worldFor = (ca, coin) => Object.assign({}, worldInfo, {
   site: SITE_NAME, name: coin.config.name, symbol: coin.config.symbol, demo: ca === 'demo',
-  token: ca === 'demo' ? null : { ca, cluster: env.CLUSTER === 'mainnet' ? 'mainnet' : 'devnet' }
+  token: ca === 'demo' ? null : { ca, cluster: coin.config.cluster }
 });
 
 /* ---------- admin ---------- */
@@ -195,10 +201,10 @@ function isAdmin(req) {
   const got = crypto.createHash('sha256').update(String(req.headers['x-admin-token'] || '')).digest();
   return crypto.timingSafeEqual(got, crypto.createHash('sha256').update(ADMIN_TOKEN).digest());
 }
-function readBody(req) {
+function readBody(req, max = 4096) {
   return new Promise((resolve, reject) => {
     let text = '';
-    req.on('data', (d) => { text += d; if (text.length > 4096) { reject(new Error('Too much data')); req.destroy(); } });
+    req.on('data', (d) => { text += d; if (text.length > max) { reject(new Error('Too much data')); req.destroy(); } });
     req.on('end', () => { try { resolve(JSON.parse(text)); } catch (e) { reject(new Error('Not valid JSON')); } });
     req.on('error', reject);
   });
@@ -207,19 +213,72 @@ async function addCoin(body) {
   const ca = clean(body.ca, 60);
   if (!CA_RE.test(ca)) throw new Error('That is not a Solana contract address.');
   const known = coins.get(ca);
-  const config = {
-    ca,
+  const chosen = body.cluster || (known && known.config.cluster) || defaultCluster(env);
+  if (chosen !== 'mainnet' && chosen !== 'devnet') throw new Error('The network must be mainnet or devnet.');
+  const config = Object.assign({}, known && known.config, {
+    ca, cluster: chosen,
     name: clean(body.name, 40) || (known && known.config.name) || shortName(ca),
     symbol: clean(body.symbol, 12) || (known && known.config.symbol) || 'COIN',
     minHold: clean(body.minHold, 30) || (known && known.config.minHold) || '0',
     addedAt: (known && known.config.addedAt) || Date.now()
-  };
+  });
   toUnits(config.minHold, 0);
-  const { url, cluster } = rpcFor(env);
+  const { url, cluster } = rpcFor(env, chosen);
   await readMint(url, ca, cluster);   // refuse anything that is not a coin on this network
   if (!coins.has(ca) && Array.from(coins.keys()).filter((k) => k !== 'demo').length >= MAX_COINS) throw new Error(`The limit is ${MAX_COINS} coins.`);
   start(config);
   demoIfEmpty();
+}
+
+/* ---------- launcher ---------- */
+const realCoins = () => Array.from(coins.keys()).filter((k) => k !== 'demo').length;
+const launchpad = createLaunchpad({
+  env, dataDir: DATA_DIR, siteName: SITE_NAME,
+  room: () => realCoins() < MAX_COINS,
+  listed: (ca) => coins.has(ca),
+  onListed: (coin) => { start(Object.assign({ minHold: '0', addedAt: Date.now() }, coin)); demoIfEmpty(); save(); }
+});
+// The site's own address, written into each new coin's metadata. Set PUBLIC_URL to fix it.
+function baseUrl(req) {
+  if (env.PUBLIC_URL) return env.PUBLIC_URL.replace(/\/+$/, '');
+  if (env.RAILWAY_PUBLIC_DOMAIN) return 'https://' + env.RAILWAY_PUBLIC_DOMAIN;
+  const proto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() === 'https' ? 'https' : 'http';
+  return proto + '://' + req.headers.host;
+}
+// Railway puts the real client last in X-Forwarded-For; earlier entries can be forged.
+const clientIp = (req) => String(req.headers['x-forwarded-for'] || '').split(',').pop().trim() || req.socket.remoteAddress || 'unknown';
+
+async function launchApi(req, res, route) {
+  try {
+    // JSON only: other sites cannot send that from a visitor's browser without permission.
+    if (!/^application\/json\b/i.test(req.headers['content-type'] || '')) return json(req, res, 415, { error: 'Send JSON.' });
+    const rpc = route.match(/^\/api\/rpc\/(mainnet|devnet)$/);
+    const body = await readBody(req, rpc ? 200 * 1024 : route === '/api/launch/metadata' ? 600 * 1024 : 4096);
+    if (!body || typeof body !== 'object') return json(req, res, 400, { error: 'Send a JSON object.' });
+    const ip = clientIp(req), token = String(req.headers.authorization || '').replace(/^Bearer /, '');
+    if (rpc) { const out = await launchpad.proxy(rpc[1], body, ip); return reply(req, res, out.status, 'application/json; charset=utf-8', out.text); }
+    if (route === '/api/launch/challenge') return json(req, res, 200, launchpad.challenge(body, ip));
+    if (route === '/api/launch/session') return json(req, res, 200, launchpad.session(body));
+    if (route === '/api/launch/metadata') return json(req, res, 200, launchpad.metadata(body, token, ip, baseUrl(req)));
+    if (route === '/api/launch/listed') return json(req, res, 200, await launchpad.launched(body, token, ip));
+    return json(req, res, 404, { error: 'Not found' });
+  } catch (e) {
+    if (!e.status) console.error(e);
+    if (!res.headersSent && !res.destroyed) json(req, res, e.status || 400, { error: e.status ? e.message : 'That request could not be handled.' });
+  }
+}
+
+// Hosted coin details and images. Wallets and explorers read these from other sites.
+function hosted(req, res, route) {
+  const m = route.match(/^\/(metadata)\/([a-f0-9]{16})\.json$/) || route.match(/^\/(images)\/([a-f0-9]{16})\.png$/);
+  if (!m) return false;
+  const meta = m[1] === 'metadata';
+  fs.readFile(path.join(meta ? launchpad.metaDir : launchpad.imageDir, m[2] + (meta ? '.json' : '.png')), (err, body) => {
+    if (err) return reply(req, res, 404, 'text/plain', 'Not found');
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    reply(req, res, 200, meta ? 'application/json; charset=utf-8' : 'image/png', body);
+  });
+  return true;
 }
 
 async function admin(req, res, route) {
@@ -236,6 +295,7 @@ async function admin(req, res, route) {
       const ca = route.slice('/api/admin/coins/'.length);
       if (ca === 'demo' || !coins.has(ca)) return json(req, res, 404, { error: 'No such coin.' });
       if (ca === envCa) return json(req, res, 409, { error: 'This coin comes from TOKEN_CA. Remove that variable on the server first.' });
+      if (/[?&]erase=1\b/.test(req.url)) launchpad.erase(coins.get(ca).config.meta);
       drop(ca); delete saved.records[ca]; delete saved.towns[ca]; demoIfEmpty();
     } else if (!(route === '/api/admin/coins' && req.method === 'GET')) return json(req, res, 404, { error: 'Not found' });
     const stored = req.method === 'GET' ? true : save();
@@ -249,8 +309,11 @@ const server = http.createServer((req, res) => {
   res.setHeader('Referrer-Policy', 'no-referrer');
   const route = req.url.split('?')[0];
   if (route.startsWith('/api/admin/')) return admin(req, res, route);
+  if (req.method === 'POST' && (route.startsWith('/api/launch/') || route.startsWith('/api/rpc/'))) return launchApi(req, res, route);
   if (req.method !== 'GET' && req.method !== 'HEAD') return reply(req, res, 405, 'text/plain', 'Method not allowed');
   if (route === '/healthz') return json(req, res, 200, { ok: true, coins: coins.size, viewers: viewerCount() });
+  if (route === '/api/launch/info') return json(req, res, 200, launchpad.info());
+  if (hosted(req, res, route)) return;
   if (route === '/api/coins') return json(req, res, 200, { site: SITE_NAME, coins: Array.from(coins, coinSummary) });
 
   const wallet = route.match(/^\/api\/find\/([1-9A-HJ-NP-Za-km-z]{32,44})$/);
@@ -275,7 +338,8 @@ const server = http.createServer((req, res) => {
 
   const file = /^\/c\/[A-Za-z0-9]{4,44}$/.test(route) ? '/world' : route;
   if (Object.hasOwn(FILES, file)) {
-    const f = load(file);
+    let f;
+    try { f = load(file); } catch (e) { return reply(req, res, 404, 'text/plain', 'Not built yet. Run npm run build.'); }
     return reply(req, res, 200, f.type, f.body, f.gz);
   }
   reply(req, res, 404, 'text/plain', 'Not found');

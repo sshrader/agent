@@ -4,6 +4,7 @@
   "private": true,
   "description": "One AI agent per token holder, living in a shared 3D world.",
   "scripts": {
+    "build": "node build.mjs",
     "start": "node server.js",
     "test": "node --test test/*.test.js"
   },
@@ -11,7 +12,12 @@
     "node": ">=20"
   },
   "dependencies": {
+    "@raydium-io/raydium-sdk-v2": "^0.2.87-alpha",
+    "@solana/spl-token": "^0.4.15",
     "@solana/web3.js": "^1.99.0",
+    "bn.js": "^5.2.5",
+    "buffer": "^6.0.3",
+    "esbuild": "^0.25.12",
     "three": "^0.187.0"
   }
 }

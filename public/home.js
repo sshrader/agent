@@ -7,13 +7,15 @@ const hue = (ca) => Array.from(ca).reduce((h, c) => (h * 31 + c.charCodeAt(0)) %
 $('crest').innerHTML = CREST;
 
 function card(c) {
-  const li = el('li'), badge = el('div', (c.symbol.replace(/^\$/, '')[0] || '?').toUpperCase(), 'badge'), stats = el('div', '', 'stats');
-  badge.style.background = `hsl(${hue(c.ca)} 55% 34%)`;
+  const li = el('li'), badge = el(c.image ? 'img' : 'div', c.image ? '' : (c.symbol.replace(/^\$/, '')[0] || '?').toUpperCase(), 'badge'), stats = el('div', '', 'stats');
+  if (c.image) { badge.src = c.image; badge.alt = ''; }
+  else badge.style.background = `hsl(${hue(c.ca)} 55% 34%)`;
   const stat = (value, label) => { const d = el('div'); d.append(el('b', value), el('span', label)); return d; };
   stats.append(stat(c.holders === null ? '...' : c.holders.toLocaleString(), 'holders'), stat(c.agents.toLocaleString(), 'workers'));
   const go = el('a', 'Enter realm', 'gold');
   go.href = '/c/' + c.ca;
   li.append(badge, el('h3', c.name), el('div', ticker(c.symbol), 'ticker'), stats);
+  if (c.cluster === 'devnet') li.append(el('div', 'Devnet test coin', 'tag'));
   if (c.error && c.holders === null) li.append(el('div', 'Holders cannot be read right now.'));
   if (c.demo) li.append(el('div', 'Practice realm with simulated holders'));
   else {

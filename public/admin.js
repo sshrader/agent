@@ -12,11 +12,14 @@ async function call(path, method = 'GET', body) {
     $('msg').textContent = data.stored ? (method === 'GET' ? '' : 'Saved.') : 'Done, but it could not be saved to disk.';
     $('login').hidden = true; $('tools').hidden = false; $('temp').hidden = !data.temporary;
     $('coins').replaceChildren(...data.coins.filter((c) => !c.demo).map((c) => {
-      const li = el('li'), left = el('div'), a = el('a', `${c.name} ($${c.symbol})`), remove = el('button', 'Remove');
+      const li = el('li'), left = el('div'), a = el('a', `${c.name} ($${c.symbol})${c.cluster === 'devnet' ? ' [devnet]' : ''}`), remove = el('button', 'Remove');
       a.href = '/c/' + c.ca; a.className = 'coin';
       left.append(a, el('code', c.ca), el('span', c.error ? 'Error: ' + c.error : c.holders === null ? 'Reading holders...' : `${c.holders} holders`));
       remove.addEventListener('click', () => {
-        if (confirm(`Remove ${c.name}? Its leaderboard history is deleted.`)) call('/api/admin/coins/' + c.ca, 'DELETE');
+        if (!confirm(`Remove ${c.name}? Its leaderboard history is deleted.`)) return;
+        // A coin launched here has its image and details hosted by this site.
+        const erase = c.launched && confirm('Also delete its hosted image and details? Only for content that should not be online. This cannot be undone.');
+        call('/api/admin/coins/' + c.ca + (erase ? '?erase=1' : ''), 'DELETE');
       });
       const raid = el('button', 'Send a bear raid');
       raid.addEventListener('click', () => call('/api/admin/raid/' + c.ca, 'POST'));
@@ -32,7 +35,7 @@ async function signIn() {
 $('login').addEventListener('submit', (e) => { e.preventDefault(); token = $('token').value; signIn(); });
 $('add').addEventListener('submit', async (e) => {
   e.preventDefault();
-  const body = { ca: $('ca').value.trim(), name: $('name').value, symbol: $('symbol').value, minHold: $('minHold').value };
+  const body = { ca: $('ca').value.trim(), name: $('name').value, symbol: $('symbol').value, minHold: $('minHold').value, cluster: $('cluster').value };
   if (await call('/api/admin/coins', 'POST', body)) $('add').reset();
 });
 if (token) signIn();

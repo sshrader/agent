@@ -2,7 +2,7 @@
 
 A Solana launchpad idea: every holder of a coin gets an AI-styled agent that lives in a shared 3D world, walks around and works.
 
-Add a coin's contract address to show its real holders; with no coins, a demo with **simulated** holders is shown. No coin is minted here. Agents follow scripted
+Launch a coin on Raydium LaunchLab from the front page, or add a coin's contract address, to show its real holders; with no coins, a demo with **simulated** holders is shown. Agents follow scripted
 routines (walk, work, deliver); no AI model is involved yet.
 
 ## Run
@@ -43,6 +43,8 @@ A made-up demo world at `/c/demo` is shown only while there are no real coins.
 | `world/chain-holders.js` | Real holders, read from Solana |
 | `world/holders.js` | Simulated holders for the demo |
 | `world/store.js` | Saving to disk |
+| `world/launchpad.js` | Launcher sign-in, hosted coin details, checking launches |
+| `client/` | Browser side of the launch (from TechPad), bundled by `npm run build` |
 | `public/` | The pages |
 
 ## Growing and defending
@@ -60,16 +62,37 @@ A made-up demo world at `/c/demo` is shown only while there are no real coins.
 
 Run one instance only: the worlds live in that process's memory.
 
+## Coin launcher
+
+The front page launches a coin on Raydium LaunchLab from the visitor's own wallet. It starts on **devnet** and only moves to mainnet if you set `LAUNCH_CLUSTER=mainnet`. It does not follow `CLUSTER`, so mainnet coins stay on the site while you test.
+
+Test it on devnet:
+
+1. Deploy. Nothing needs changing. A `DEVNET_RPC_URL` (a free Helius devnet key, for example) is strongly advised, because the public devnet server limits requests.
+2. In Phantom: Settings > Developer Settings > Testnet Mode, then pick Solana Devnet. Get test SOL at https://faucet.solana.com.
+3. Press **Launch a coin**, fill in the form and approve in the wallet. The coin gets its own realm, marked as a devnet test coin.
+4. Send some of the coin to other devnet wallets, or buy with them, to see more workers arrive.
+
+| Variable | Meaning |
+|---|---|
+| `LAUNCH_CLUSTER` | `mainnet` launches with real SOL; anything else is devnet |
+| `LAUNCH` | `off` closes the launcher |
+| `PUBLIC_URL` | The site's https address, written into each coin's image and details (Railway's domain is used if unset) |
+| `DEVNET_PLATFORM_ID`, `PLATFORM_ID` | Your LaunchLab platform account on devnet and mainnet. Without one, Raydium's own is used and you earn no platform fee |
+| `BLOCKED_WORDS` | Extra words refused in names, tickers and descriptions |
+
+Each coin's image and details are hosted by this site under `DATA_DIR`, and the address is stored on the chain for good. Attach a volume and settle on a domain before launching on mainnet. To take down abusive content, remove the coin on `/admin` and also delete its hosted files.
+
 ## Real holders
 
 | Variable | Meaning |
 |---|---|
 | `ADMIN_TOKEN` | Password for `/admin` |
-| `CLUSTER` | `mainnet` uses `RPC_URL`; anything else reads devnet. Applies to every coin |
+| `CLUSTER` | Network for coins added without choosing one: `mainnet` or devnet. `/admin` can set it per coin |
 | `RPC_URL` | Private mainnet RPC (kept on the server) |
 | `DEVNET_RPC_URL` | Optional devnet RPC |
 | `TOKEN_CA` | Optional: a coin that is always listed (`TOKEN_NAME`, `TOKEN_SYMBOL`, `MIN_HOLD` go with it) |
-| `HOLDER_POLL_SECONDS` | How often each coin's holders are read (default 30, lowest 10). More coins means more RPC calls |
+| `HOLDER_POLL_SECONDS` | How often a watched coin's holders are read (default 30, lowest 10); unwatched coins are read four times less often |
 | `EXCLUDE_WALLETS` | Comma-separated wallets that get no agent |
 
 Program-owned addresses (LaunchLab and Raydium pool vaults) get no agent; so neither do smart-contract wallets. A failed read keeps the last list.
@@ -79,7 +102,7 @@ Program-owned addresses (LaunchLab and Raydium pool vaults) get no agent; so nei
 | Variable | Default | Meaning |
 |---|---|---|
 | `SITE_NAME` | Age of Memes | Site title |
-| `MAX_COINS` | 20 | Most coins |
+| `MAX_COINS` | 50 | Most coins |
 | `DATA_DIR` | the volume, `/data` or `./data` | Where data is saved |
 | `DEMO_HOLDERS` | 150 | Simulated holders (try 1000 to see a crowd) |
 | `DEMO_CHURN_SECONDS` | 4 | How often a simulated holder joins or leaves |
@@ -88,6 +111,5 @@ Program-owned addresses (LaunchLab and Raydium pool vaults) get no agent; so nei
 
 ## Next steps
 
-1. **Launch:** create the coin on Raydium LaunchLab (TechPad's `src/launch.js` has the code), then point the holder reader at that mint.
-2. **Claiming and share cards:** a holder signs a message to claim and rename their agent.
-3. **Call it:** a button that prepares a callout for the holder to post, and a callers leaderboard.
+1. **Claiming and share cards:** a holder signs a message to claim and rename their agent.
+2. **Call it:** a button that prepares a callout for the holder to post, and a callers leaderboard.

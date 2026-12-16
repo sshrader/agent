@@ -58,3 +58,21 @@ button.gold { background: linear-gradient(#ffe39a, #c9972c); border-color: #fff0
 .steps .box { padding: 18px; text-align: center; }
 .steps h3 { margin: 0 0 6px; }
 .home footer { margin-top: 36px; text-align: center; font-size: 13px; color: var(--muted); }
+
+/* coin launcher */
+.launch fieldset { border: 0; margin: 0; padding: 0; display: grid; gap: 12px; }
+.launch label { display: grid; gap: 4px; font-size: 14px; }
+.launch input, .launch textarea { font: inherit; width: 100%; box-sizing: border-box; padding: 9px 10px; border-radius: 6px; border: 1px solid #8a6a2f; background: #1b130a; color: #f4e7c5; }
+.launch input[type=file] { padding: 6px; }
+.launch .two { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+.launch .net { margin-top: 0; font-weight: 600; }
+.launch .hint { margin: 0; font-size: 13px; opacity: .8; }
+.launch #thumb { width: 96px; height: 96px; border-radius: 10px; }
+.launch .log { padding-left: 20px; overflow-wrap: anywhere; }
+.launch .log:empty { display: none; }
+.launch .log .err { color: #ff9b8a; } .launch .log .ok { color: #b7e58a; } .launch .log .warn { color: #ffd36e; }
+.launch a { color: #ffd36e; }
+.grid img.badge { object-fit: cover; }
+.tag { font-size: 12px; opacity: .85; border: 1px dashed #c9972c; border-radius: 4px; padding: 2px 6px; justify-self: center; display: inline-block; }
+.launch .log { display: grid; gap: 4px; margin: 14px 0 0; font-size: 14px; }
+.page .launch .log li { display: list-item; background: none; border: 0; box-shadow: none; padding: 0; margin: 0; }

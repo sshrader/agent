@@ -15,7 +15,7 @@
     <div id="crest"></div>
     <h1 id="title">Age of Memes</h1>
     <p>Every holder raises a worker. Every coin builds a realm.</p>
-    <button type="button" id="replay">Replay the intro</button>
+    <button type="button" id="replay">Replay the intro</button> <a class="gold" href="#launch">Launch a coin</a>
   </header>
 
   <section class="box preview" id="preview" hidden aria-label="Live view of a realm">
@@ -30,6 +30,31 @@
     <div class="found" id="found" role="status"></div>
   </form>
 
+  <section id="launch" aria-labelledby="launchTitle">
+    <h2 id="launchTitle">Launch a coin</h2>
+    <form class="box launch" id="launchForm">
+      <p class="net" id="net">Checking the launcher...</p>
+      <fieldset id="fields" disabled>
+        <div class="two">
+          <label>Coin name<input name="name" maxlength="32" required autocomplete="off"></label>
+          <label>Ticker<input name="symbol" maxlength="10" required autocomplete="off" pattern="[A-Za-z0-9$._\-]{1,10}"></label>
+        </div>
+        <label>Image<input name="image" type="file" accept="image/*" required></label>
+        <img id="thumb" alt="Your coin's image" hidden>
+        <label>Description (optional)<textarea name="description" maxlength="500" rows="2"></textarea></label>
+        <div class="two">
+          <label>Website (optional)<input name="website" maxlength="150" autocomplete="off" placeholder="https://"></label>
+          <label>X link (optional)<input name="twitter" maxlength="150" autocomplete="off" placeholder="https://x.com/"></label>
+        </div>
+        <label>Your first buy, in SOL<input name="buy" type="number" min="0" step="0.01" value="0.1" required></label>
+        <p class="hint">Your first buy gets you the first worker. About 0.03 SOL more covers network costs.</p>
+        <button class="gold" id="go">Connect wallet and launch</button>
+      </fieldset>
+      <ol class="log" id="log" role="status"></ol>
+      <div class="found" id="done"></div>
+    </form>
+  </section>
+
   <h2>The realms</h2>
   <ul class="grid" id="coins"><li>Loading...</li></ul>
 
@@ -39,9 +64,10 @@
     <div class="box"><h3>2. Watch it work</h3><p>It mines, farms, builds the town and fights off bear raids. More holders, bigger realm.</p></div>
     <div class="box"><h3>3. Climb the ranks</h3><p>The ten biggest holders wear crowns. Leaderboards track holdings, loyalty, deliveries and bears felled.</p></div>
   </div>
-  <footer>Balances are public information read from Solana. This site never asks to connect your wallet. Sell out and your worker leaves.</footer>
+  <footer>Balances are public information read from Solana. Your wallet is only connected if you launch a coin, and you approve every transaction in it. Sell out and your worker leaves.</footer>
 </main>
 <script type="module" src="/home.js"></script>
+<script type="module" src="/launcher.js"></script>
 <script type="module" src="/intro.js"></script>
 </body>
 </html>

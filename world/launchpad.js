@@ -1,0 +1,206 @@
+'use strict';
+// The server side of the coin launcher. A launcher signs a free message, uploads the coin's image and details, then their
+// own wallet launches it on Raydium LaunchLab. The launch is read from the chain before the coin is listed.
+// The server holds no keys and never signs or sends a launch.
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const { PublicKey } = require('@solana/web3.js');
+const { call, rpcFor } = require('./chain-holders');
+
+const PROGRAMS = { mainnet: 'LanMV9sAd7wArD4vJFi2qDdfnVhFxYSUg6eADduJ3uj', devnet: 'DRay6fNdQ5J82H7xV6uq2aV3mNrUZ1J4PgSKsWgptcm6' };
+// Raydium's own platform accounts. Used until the site has its own (PLATFORM_ID or DEVNET_PLATFORM_ID).
+const RAYDIUM_PLATFORM = { mainnet: '4Bu96XjU84XjPDSpveTVf6LYGCkfW5FK7SNkREWcEfV4', devnet: '2Jx4KTDrVSdWNazuGpcA8n3ZLTRGGBDxAWhuKe2Xcj2a' };
+const NATIVE_MINT = 'So11111111111111111111111111111111111111112';
+const ADDRESS = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
+const SIGNATURE = /^[1-9A-HJ-NP-Za-km-z]{60,100}$/;
+const SPKI = Buffer.from('302a300506032b6570032100', 'hex');
+const SESSION_MS = 15 * 60000;
+const MAX_IMAGE = 400 * 1024, MAX_UPLOADS = 5000;
+const RPC_METHODS = new Set(['getLatestBlockhash', 'getBlockHeight', 'getAccountInfo', 'getMultipleAccounts', 'getBalance', 'getSlot',
+  'simulateTransaction', 'sendTransaction', 'getSignatureStatuses', 'getTransaction', 'getGenesisHash', 'getFeeForMessage',
+  'getMinimumBalanceForRentExemption', 'getRecentPrioritizationFees', 'getTokenAccountBalance', 'getTokenAccountsByOwner', 'getEpochInfo', 'getVersion']);
+// Names an open launchpad will not list. Add more with BLOCKED_WORDS (comma separated).
+const BLOCKED = ['nigg', 'faggot', 'hitler', 'nazi'];
+
+const fail = (status, message) => Object.assign(new Error(message), { status });
+
+const ALPHABET = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
+function b58decode(str) {
+  let n = 0n;
+  for (const ch of str) { const i = ALPHABET.indexOf(ch); if (i < 0) throw new Error('Not base58'); n = n * 58n + BigInt(i); }
+  let hex = n.toString(16); if (hex.length % 2) hex = '0' + hex;
+  let zeros = 0; while (zeros < str.length && str[zeros] === '1') zeros++;
+  return Buffer.concat([Buffer.alloc(zeros), n === 0n ? Buffer.alloc(0) : Buffer.from(hex, 'hex')]);
+}
+
+const poolFor = (mint, program) => PublicKey.findProgramAddressSync(
+  [Buffer.from('pool'), new PublicKey(mint).toBuffer(), new PublicKey(NATIVE_MINT).toBuffer()], new PublicKey(program))[0].toBase58();
+
+function signedBy(wallet, message, signature) {
+  try {
+    const key = crypto.createPublicKey({ key: Buffer.concat([SPKI, new PublicKey(wallet).toBuffer()]), format: 'der', type: 'spki' });
+    return crypto.verify(null, Buffer.from(message, 'utf8'), key, Buffer.from(String(signature), 'base64'));
+  } catch (e) { return false; }
+}
+
+const text = (v, max) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, max) : '');
+function link(v) {
+  const t = text(v, 150);
+  if (!t) return '';
+  try {
+    const u = new URL(/^https?:\/\//i.test(t) ? t : 'https://' + t);
+    if (u.protocol === 'https:' && !u.username && !u.password && u.hostname.includes('.')) return u.href;
+  } catch (e) { /* refused below */ }
+  throw fail(400, 'Links must be web addresses starting with https://.');
+}
+
+// A square PNG as a data URL, 64 to 1024 pixels a side.
+function readImage(dataUrl) {
+  const m = /^data:image\/png;base64,([A-Za-z0-9+/=]+)$/.exec(String(dataUrl || ''));
+  const png = m && Buffer.from(m[1], 'base64');
+  if (!png || png.length < 33 || png.length > MAX_IMAGE || png.readUInt32BE(0) !== 0x89504e47 || png.toString('latin1', 12, 16) !== 'IHDR') throw fail(400, 'Choose an image.');
+  const w = png.readUInt32BE(16), h = png.readUInt32BE(20);
+  if (w !== h || w < 64 || w > 1024) throw fail(400, 'The image must be square, 64 to 1024 pixels.');
+  return png;
+}
+
+// onListed(coin) adds the coin to the site. room() says whether there is space for one more.
+function createLaunchpad({ env, dataDir, siteName, room, listed, onListed }) {
+  const cluster = env.LAUNCH_CLUSTER === 'mainnet' ? 'mainnet' : 'devnet';   // never follows CLUSTER, so real SOL is opt-in
+  const off = env.LAUNCH === 'off';
+  const platformId = String((cluster === 'mainnet' ? env.PLATFORM_ID : env.DEVNET_PLATFORM_ID) || '').trim() || RAYDIUM_PLATFORM[cluster];
+  if (!ADDRESS.test(platformId)) throw new Error('The LaunchLab platform ID is not a Solana address');
+  const privateRpc = String((cluster === 'mainnet' ? env.RPC_URL : env.DEVNET_RPC_URL) || '').trim();
+  const metaDir = path.join(dataDir, 'meta'), imageDir = path.join(dataDir, 'images');
+  const blocked = BLOCKED.concat(String(env.BLOCKED_WORDS || '').split(',').map((w) => w.trim().toLowerCase()).filter(Boolean));
+  const bad = (s) => { const flat = s.toLowerCase().replace(/[^a-z0-9]/g, ''); return blocked.some((w) => flat.includes(w)); };
+  const challenges = new Map(), sessions = new Map(), hits = new Map();
+
+  function limit(key, max) {
+    const now = Date.now(), recent = (hits.get(key) || []).filter((t) => now - t < 3600000);
+    if (recent.length >= max) throw fail(429, 'Too many tries. Wait a while and try again.');
+    recent.push(now); hits.set(key, recent);
+  }
+  setInterval(() => {
+    const now = Date.now();
+    for (const [k, v] of challenges) if (v.expires < now) challenges.delete(k);
+    for (const [k, v] of sessions) if (v.until < now) sessions.delete(k);
+    for (const [k, v] of hits) if (!v.some((t) => now - t < 3600000)) hits.delete(k);
+  }, 60000).unref();
+
+  const info = () => ({
+    open: !off && (cluster !== 'mainnet' || !!privateRpc), cluster, program: PROGRAMS[cluster], platformId,
+    devnetProxy: cluster === 'devnet' && !!privateRpc, maxBuy: cluster === 'mainnet' ? 10 : 5
+  });
+  function mustBeOpen() {
+    if (!info().open) throw fail(503, off ? 'Launching is turned off.' : 'Launching on mainnet needs RPC_URL.');
+    if (!room()) throw fail(409, 'Every realm is taken. No more coins can be launched right now.');
+  }
+
+  function challenge(body, ip) {
+    mustBeOpen(); limit('challenge:' + ip, 40);
+    const wallet = text(body.wallet, 60);
+    if (!ADDRESS.test(wallet)) throw fail(400, 'That wallet address looks wrong.');
+    if (challenges.size > 5000) throw fail(503, 'Busy. Try again in a minute.');
+    const nonce = crypto.randomBytes(16).toString('hex'), expires = Date.now() + 5 * 60000;
+    const message = `${siteName}: coin launch\nSign to show this wallet is yours. This sends no transaction and costs nothing.\nWallet: ${wallet}\nNonce: ${nonce}\nExpires: ${new Date(expires).toISOString()}`;
+    challenges.set(nonce, { wallet, expires, message });
+    return { nonce, message };
+  }
+
+  function session(body) {
+    mustBeOpen();
+    const c = challenges.get(text(body.nonce, 40));
+    challenges.delete(text(body.nonce, 40));   // good for one try
+    if (!c || c.expires < Date.now() || c.wallet !== body.wallet || !signedBy(c.wallet, c.message, body.signature)) throw fail(401, 'The signature did not check out. Try again.');
+    const token = crypto.randomBytes(24).toString('hex');
+    sessions.set(token, { wallet: c.wallet, until: Date.now() + SESSION_MS, pending: null });
+    return { token };
+  }
+
+  function sessionFor(token) {
+    const s = sessions.get(String(token || ''));
+    if (!s || s.until < Date.now()) throw fail(401, 'Your launch session ran out. Start again.');
+    return s;
+  }
+
+  function metadata(body, token, ip, base) {
+    mustBeOpen();
+    const s = sessionFor(token);
+    limit('upload:' + ip, 20); limit('upload-wallet:' + s.wallet, 10);
+    const name = text(body.name, 32), symbol = text(body.symbol, 10), description = text(body.description, 500);
+    if (!name) throw fail(400, 'Give the coin a name.');
+    if (!/^[A-Za-z0-9$._-]{1,10}$/.test(symbol)) throw fail(400, 'The ticker must be 1 to 10 letters or digits.');
+    if (bad(name) || bad(symbol) || bad(description)) throw fail(400, 'That name, ticker or description is not allowed here.');
+    const website = link(body.website), twitter = link(body.twitter), png = readImage(body.image);
+    fs.mkdirSync(metaDir, { recursive: true }); fs.mkdirSync(imageDir, { recursive: true });
+    if (fs.readdirSync(metaDir).length >= MAX_UPLOADS) throw fail(503, 'No room for more uploads.');
+    const id = crypto.randomBytes(8).toString('hex'), image = `/images/${id}.png`, uri = `${base}/metadata/${id}.json`;
+    fs.writeFileSync(path.join(imageDir, id + '.png'), png);
+    const doc = Object.assign({ name, symbol, description, image: base + image, external_url: base }, website && { website }, twitter && { twitter });
+    fs.writeFileSync(path.join(metaDir, id + '.json'), JSON.stringify(doc, null, 2));
+    s.pending = { id, name, symbol, description, image, uri };
+    s.until = Date.now() + SESSION_MS;
+    return { id, uri };
+  }
+
+  // Reads the launch from the chain. It must have succeeded, been paid for by this wallet, and created this coin on this platform.
+  async function verify(signature, mint, wallet, uri) {
+    const { url } = rpcFor(env, cluster);
+    let tx = null;
+    for (let i = 0; i < 8 && !tx; i++) {
+      if (i) await new Promise((ok) => setTimeout(ok, Number(env.LAUNCH_RETRY_MS) || 2000));
+      try { tx = await call(url, 'getTransaction', [signature, { encoding: 'json', commitment: 'confirmed', maxSupportedTransactionVersion: 0 }]); } catch (e) { /* ask again */ }
+    }
+    if (!tx) throw fail(422, `Could not find that launch on ${cluster} yet. Press "List my coin" again in a few seconds.`);
+    if (tx.meta && tx.meta.err) throw fail(422, 'That transaction failed, so there is nothing to list.');
+    const msg = tx.transaction.message, loaded = (tx.meta && tx.meta.loadedAddresses) || {};
+    const keys = msg.accountKeys.concat(loaded.writable || [], loaded.readonly || []);
+    const signers = keys.slice(0, msg.header.numRequiredSignatures), program = PROGRAMS[cluster];
+    if (signers[0] !== wallet || !signers.includes(mint)) throw fail(422, 'That is not a launch of this coin by your wallet.');
+    const ours = msg.instructions.filter((ix) => keys[ix.programIdIndex] === program);
+    if (!ours.length || !keys.includes(platformId) || !keys.includes(poolFor(mint, program))) throw fail(422, 'That is not a LaunchLab launch from this site.');
+    if (!ours.some((ix) => b58decode(ix.data).includes(Buffer.from(uri, 'utf8')))) throw fail(422, 'That launch used different coin details.');
+  }
+
+  async function launched(body, token, ip) {
+    const s = sessionFor(token);
+    limit('list:' + ip, 40);
+    const mint = text(body.mint, 60), signature = text(body.signature, 120), p = s.pending;
+    if (!ADDRESS.test(mint) || !SIGNATURE.test(signature)) throw fail(400, 'That is not a coin address and transaction signature.');
+    if (!p) throw fail(400, 'There is no coin waiting to be listed.');
+    if (listed(mint)) return { ok: true, ca: mint };
+    await verify(signature, mint, s.wallet, p.uri);
+    if (!listed(mint)) {
+      if (!room()) throw fail(409, 'Your coin was created, but every realm is taken. Ask the site owner to add it.');
+      onListed({ ca: mint, cluster, name: p.name, symbol: p.symbol, description: p.description, image: p.image, meta: p.id, creator: s.wallet });
+    }
+    s.pending = null;
+    return { ok: true, ca: mint };
+  }
+
+  // Passes a few RPC calls on to the private RPC, so its address never reaches the browser.
+  async function proxy(which, body, ip) {
+    if (which !== cluster || !privateRpc || off) throw fail(404, 'No private RPC is set up for that network.');
+    const key = 'rpc:' + ip, now = Date.now(), recent = (hits.get(key) || []).filter((t) => now - t < 3600000);
+    if (recent.length >= 3000) throw fail(429, 'Too many requests. Try again later.');
+    recent.push(now); hits.set(key, recent);
+    if (!body || Array.isArray(body) || !RPC_METHODS.has(body.method)) throw fail(400, 'That call is not allowed.');
+    const r = await fetch(privateRpc, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(20000),
+      body: JSON.stringify({ jsonrpc: '2.0', id: body.id == null ? 1 : body.id, method: body.method, params: Array.isArray(body.params) ? body.params : [] })
+    }).catch(() => { throw fail(502, 'The RPC did not answer.'); });
+    return { status: r.status === 429 ? 429 : 200, text: await r.text() };
+  }
+
+  // Removes a coin's hosted details and image (for abusive uploads).
+  function erase(id) {
+    if (!/^[a-f0-9]{16}$/.test(String(id))) return;
+    for (const f of [path.join(metaDir, id + '.json'), path.join(imageDir, id + '.png')]) fs.rmSync(f, { force: true });
+  }
+
+  return { info, challenge, session, metadata, launched, proxy, erase, metaDir, imageDir };
+}
+
+module.exports = { createLaunchpad, poolFor, b58decode, PROGRAMS };

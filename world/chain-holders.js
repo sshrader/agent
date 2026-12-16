@@ -5,11 +5,12 @@ const { PublicKey } = require('@solana/web3.js');
 const TOKEN_PROGRAMS = ['TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA', 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb'];
 const PUBLIC_DEVNET = 'https://api.devnet.solana.com';
 
-// Same variables as TechPad: CLUSTER=mainnet uses RPC_URL, anything else is devnet.
-function rpcFor(env) {
-  if (env.CLUSTER === 'mainnet') {
+// CLUSTER=mainnet means mainnet, anything else devnet. A coin can name its own network instead.
+const defaultCluster = (env) => (env.CLUSTER === 'mainnet' ? 'mainnet' : 'devnet');
+function rpcFor(env, cluster = defaultCluster(env)) {
+  if (cluster === 'mainnet') {
     const url = (env.RPC_URL || '').trim();
-    if (!url) throw new Error('CLUSTER=mainnet needs RPC_URL');
+    if (!url) throw new Error('Mainnet coins need RPC_URL');
     return { cluster: 'mainnet', url };
   }
   return { cluster: 'devnet', url: (env.DEVNET_RPC_URL || '').trim() || PUBLIC_DEVNET };
@@ -71,7 +72,7 @@ function toUnits(text, decimals) {
 
 async function readMint(url, mint, cluster) {
   const info = await call(url, 'getAccountInfo', [mint, { commitment: 'confirmed', encoding: 'jsonParsed' }]);
-  if (!info.value) throw new Error(`That CA does not exist on ${cluster}. Check TOKEN_CA and CLUSTER.`);
+  if (!info.value) throw new Error(`That CA does not exist on ${cluster}. Check the address and the network.`);
   const parsed = info.value.data && info.value.data.parsed;
   if (!TOKEN_PROGRAMS.includes(info.value.owner) || !parsed || parsed.type !== 'mint') throw new Error('TOKEN_CA is not a token mint');
   const meta = (parsed.info.extensions || []).find((x) => x.extension === 'tokenMetadata');   // Token-2022 keeps the name on the mint
@@ -116,10 +117,11 @@ function chainHolders({ url, cluster, mint, minHold, exclude, everyMs }, onHolde
       onStatus({ holders: holders.length, error: null });
       failed = false;
     } catch (e) { if (stopped) return; failed = true; onStatus({ error: e.message }); }
-    if (!stopped) timer = setTimeout(read, failed ? Math.min(everyMs, 10000) : everyMs);   // try again sooner after a failure
+    const wait = typeof everyMs === 'function' ? everyMs() : everyMs;
+    if (!stopped) timer = setTimeout(read, failed ? Math.min(wait, 10000) : wait);   // try again sooner after a failure
   }
   read();
   return () => { stopped = true; clearTimeout(timer); };
 }
 
-module.exports = { chainHolders, rankHolders, readMint, readName, parseMetadata, rpcFor, toUnits };
+module.exports = { call, chainHolders, defaultCluster, rankHolders, readMint, readName, parseMetadata, rpcFor, toUnits };
