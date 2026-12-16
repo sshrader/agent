@@ -40,6 +40,7 @@ async function draw() {
   try { data = await (await fetch('/api/coins')).json(); } catch (e) { return; }
   document.title = data.site;
   $('title').textContent = data.site;
+  document.querySelector('.side .brand').textContent = data.site;
   const coins = data.coins.slice().sort((a, b) => (b.holders || 0) - (a.holders || 0));
   const now = JSON.stringify(coins);
   if (now === last) return;   // leave the cards alone unless something changed

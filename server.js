@@ -153,6 +153,7 @@ const FILES = {
   '/': html('home.html'), '/admin': html('admin.html'), '/world': html('world.html'),
   '/app.js': [path.join(PUBLIC, 'app.js'), 'text/javascript'],
   '/scene.js': [path.join(PUBLIC, 'scene.js'), 'text/javascript'],
+  '/nav.js': [path.join(PUBLIC, 'nav.js'), 'text/javascript'],
   '/home.js': [path.join(PUBLIC, 'home.js'), 'text/javascript'],
   '/claim.js': [path.join(PUBLIC, 'claim.js'), 'text/javascript'],
   '/wallet.js': [path.join(PUBLIC, 'wallet.js'), 'text/javascript'],

@@ -4,7 +4,7 @@ import { findWallet, connect, sign, NO_WALLET } from './wallet.js';
 const $ = (id) => document.getElementById(id);
 const KEY = 'agentClaim';
 
-export function setupClaim({ ca, stations, onClaimed }) {
+export function setupClaim({ ca, stations, onClaimed, onFollow }) {
   const box = $('claim'), button = $('claimButton'), orders = $('orders'), task = $('task'), note = $('claimMsg');
   let claim = null;
   try { claim = JSON.parse(localStorage.getItem(KEY)); } catch (e) { /* storage blocked */ }
@@ -28,6 +28,7 @@ export function setupClaim({ ca, stations, onClaimed }) {
     if (mine) { $('mine').textContent = 'Your agent: ' + agent.n; if (document.activeElement !== task) task.value = agent.task || ''; }
   }
 
+  $('followMine').addEventListener('click', onFollow);
   button.addEventListener('click', async () => {
     say('');
     if (claim) remember(null);

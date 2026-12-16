@@ -286,7 +286,7 @@ async function start() {
   canvas.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') hoverAt = [e.clientX, e.clientY]; });
   canvas.addEventListener('pointerleave', () => { hoverAt = null; });
   // The demo's holders are made up, so there is nothing to claim there.
-  if (!world.demo && !embed) claim = setupClaim({ ca: location.pathname.split('/')[2], stations: world.stations, onClaimed: (w) => {
+  if (!world.demo && !embed) claim = setupClaim({ ca: location.pathname.split('/')[2], stations: world.stations, onFollow: () => { const a = mineAgent(); if (a) { say(''); followAgent(a); } }, onClaimed: (w) => {
     const a = mineAgent();
     showMine();
     if (a) followAgent(a);

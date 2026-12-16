@@ -83,3 +83,24 @@ button.gold { background: linear-gradient(#ffe39a, #c9972c); border-color: #fff0
 #claim[hidden], #orders[hidden], #claimMsg[hidden] { display: none; }
 #claim select { font: inherit; padding: 7px; border-radius: 6px; border: 1px solid #8a6a2f; background: #1b130a; color: #f4e7c5; max-width: 100%; }
 #claimMsg { margin: 0; font-size: 13px; }
+
+/* front page: menu on the left, one page at a time */
+.home body { display: flex; align-items: flex-start; margin: 0; }
+.side { position: sticky; top: 0; box-sizing: border-box; flex: 0 0 210px; height: 100vh; display: flex; flex-direction: column; gap: 6px; padding: 20px 12px; background: var(--wood); border-right: 2px solid var(--line); }
+.page .side a { text-decoration: none; padding: 10px 12px; border-radius: 6px; border: 1px solid transparent; color: #f4e7c5; }
+.page .side a:hover { border-color: var(--line); }
+.page .side a[aria-current] { background: #1b130a; border-color: var(--line); color: var(--accent); font-weight: 700; }
+.page .side a.brand { font: 900 20px var(--title); color: var(--accent); text-transform: uppercase; margin-bottom: 12px; }
+.side button { margin-top: auto; }
+.home main { flex: 1; min-width: 0; box-sizing: border-box; }
+.home section[data-page] > h2:first-child { margin-top: 0; }
+@media (max-width: 720px) {
+  .home body { display: block; }
+  .side { z-index: 5; height: auto; flex-direction: row; flex-wrap: wrap; justify-content: center; gap: 4px; padding: 8px; border-right: 0; border-bottom: 2px solid var(--line); }
+  .page .side a { padding: 8px 10px; font-size: 14px; }
+  .page .side a.brand, .side button { display: none; }
+}
+.home .hero svg { width: 76px; }
+.home .hero h1 { font-size: clamp(30px, 6vw, 48px); }
+.home .hero p { margin: 6px 0 0; }
+.home section[data-page="realms"] > h2 { margin-top: 22px; }

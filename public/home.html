@@ -10,28 +10,33 @@
 <link rel="stylesheet" href="/intro.css">
 </head>
 <body>
+<nav class="side" aria-label="Pages">
+  <a class="brand" href="#realms">Age of Memes</a>
+  <a href="#realms">Realms</a>
+  <a href="#launch">Launch a coin</a>
+  <a href="#find">Find my worker</a>
+  <a href="#how">How it works</a>
+  <button type="button" id="replay">Replay the intro</button>
+</nav>
 <main>
+  <section data-page="realms">
   <header class="hero">
     <div id="crest"></div>
     <h1 id="title">Age of Memes</h1>
     <p>Every holder raises a worker. Every coin builds a realm.</p>
-    <button type="button" id="replay">Replay the intro</button> <a class="gold" href="#launch">Launch a coin</a>
   </header>
+
+  <h2>The realms</h2>
+  <ul class="grid" id="coins"><li>Loading...</li></ul>
 
   <section class="box preview" id="preview" hidden aria-label="Live view of a realm">
     <iframe id="frame" title="Live view of the realm" tabindex="-1"></iframe>
     <div class="bar"><strong id="previewName"></strong><a class="gold" id="previewGo" href="/">Enter this realm</a></div>
   </section>
+  </section>
 
-  <h2>Find your worker</h2>
-  <form class="find" id="find">
-    <label for="wallet">Paste your wallet address. Nothing to connect or sign.</label>
-    <div class="row"><input id="wallet" autocomplete="off" spellcheck="false" placeholder="Your Solana wallet address" maxlength="44" required><button class="gold">Find my worker</button></div>
-    <div class="found" id="found" role="status"></div>
-  </form>
-
-  <section id="launch" aria-labelledby="launchTitle">
-    <h2 id="launchTitle">Launch a coin</h2>
+  <section data-page="launch" hidden>
+    <h2>Launch a coin</h2>
     <form class="box launch" id="launchForm">
       <p class="net" id="net">Checking the launcher...</p>
       <fieldset id="fields" disabled>
@@ -55,17 +60,27 @@
     </form>
   </section>
 
-  <h2>The realms</h2>
-  <ul class="grid" id="coins"><li>Loading...</li></ul>
+  <section data-page="find" hidden>
+  <h2>Find your worker</h2>
+  <form class="find" id="find">
+    <label for="wallet">Paste your wallet address. Nothing to connect or sign.</label>
+    <div class="row"><input id="wallet" autocomplete="off" spellcheck="false" placeholder="Your Solana wallet address" maxlength="44" required><button class="gold">Find my worker</button></div>
+    <div class="found" id="found" role="status"></div>
+  </form>
+  </section>
 
+  <section data-page="how" hidden>
   <h2>How it works</h2>
   <div class="steps">
     <div class="box"><h3>1. Hold the coin</h3><p>A worker with your wallet's own name and colours arrives in that coin's realm.</p></div>
     <div class="box"><h3>2. Watch it work</h3><p>It mines, farms, builds the town and fights off bear raids. More holders, bigger realm.</p></div>
     <div class="box"><h3>3. Climb the ranks</h3><p>The ten biggest holders wear crowns. Leaderboards track holdings, loyalty, deliveries and bears felled.</p></div>
   </div>
+  </section>
+
   <footer>Balances are public information read from Solana. Your wallet is only connected if you launch a coin, and you approve every transaction in it. Sell out and your worker leaves.</footer>
 </main>
+<script type="module" src="/nav.js"></script>
 <script type="module" src="/home.js"></script>
 <script type="module" src="/launcher.js"></script>
 <script type="module" src="/intro.js"></script>
