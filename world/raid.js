@@ -17,7 +17,7 @@ function createRaid({ id, now, holders, map, router, town, rnd }) {
   const built = map.plots.map((p, i) => i).filter((i) => map.plots[i].kind !== 'road' && town.progress[i] >= 1);
   const target = built.length ? built[(rnd() * built.length) | 0] : -1;
   const goal = target >= 0 ? { x: map.plots[target].x, z: map.plots[target].z, r: map.plots[target].w / 2 + 2.5 } : { x: 0, z: 0, r: 6 };
-  const side = rnd() * Math.PI * 2, shore = { x: Math.cos(side) * 61, z: Math.sin(side) * 61, r: 4 };
+  const side = rnd() * Math.PI * 2, beach = map.coast(side) - 4, shore = { x: Math.cos(side) * beach, z: Math.sin(side) * beach, r: 4 };
   const count = Math.max(4, Math.min(40, Math.round(4 + holders / 15)));
   const bears = [];
   for (let n = 0; n < count; n++) {

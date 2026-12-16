@@ -1,3 +1,5 @@
+import { square } from './square.js';
+
 const $ = (id) => document.getElementById(id);
 const el = (tag, text) => { const e = document.createElement(tag); e.textContent = text || ''; return e; };
 let token = '';
@@ -36,6 +38,9 @@ $('login').addEventListener('submit', (e) => { e.preventDefault(); token = $('to
 $('add').addEventListener('submit', async (e) => {
   e.preventDefault();
   const body = { ca: $('ca').value.trim(), name: $('name').value, symbol: $('symbol').value, minHold: $('minHold').value, cluster: $('cluster').value };
+  if ($('logo').files[0]) {
+    try { body.image = await square($('logo').files[0]); } catch (err) { $('msg').textContent = err.message; return; }
+  }
   if (await call('/api/admin/coins', 'POST', body)) $('add').reset();
 });
 if (token) signIn();

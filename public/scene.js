@@ -8,6 +8,72 @@ const GROUND = [0x1d5c86, 0x5c9a52, 0xd9c58a, 0xa98d68, 0xa7aebd, 0x80573a, 0x7b
 function rnd(i) { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); }
 const mat = (color, extra) => new THREE.MeshLambertMaterial(Object.assign({ color }, extra));
 
+// The flag's picture: the coin's logo on its own colour, or its ticker when it has no logo.
+function flagTexture(world) {
+  const c = document.createElement('canvas');
+  c.width = 384; c.height = 256;
+  const g = c.getContext('2d'), ticker = String(world.symbol || '?').replace(/^\$/, '');
+  const hue = Array.from(ticker).reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) % 360, 7);
+  const cloth = () => {
+    g.fillStyle = `hsl(${hue} 60% 30%)`; g.fillRect(0, 0, 384, 256);
+    g.strokeStyle = '#e6c15a'; g.lineWidth = 14; g.strokeRect(7, 7, 370, 242);
+  };
+  cloth();
+  g.fillStyle = '#ffe9a8'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '900 96px Georgia, serif';
+  g.fillText(ticker.slice(0, 8), 192, 132, 340);
+  const texture = new THREE.CanvasTexture(c);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  if (world.image) {
+    const img = new Image();
+    img.onload = () => { cloth(); g.drawImage(img, 84, 20, 216, 216); texture.needsUpdate = true; };
+    img.src = world.image;
+  }
+  return texture;
+}
+
+// Builds the hill and castle and returns a function that makes the flag wave.
+function castleOnHill(scene, world) {
+  const { x, z, r } = world.hill, group = new THREE.Group();
+  group.position.set(x, 0, z);
+  group.rotation.y = Math.atan2(-x, -z);   // the gate faces the middle of the island
+  scene.add(group);
+  const add = (geo, color, px, py, pz) => { const mesh = new THREE.Mesh(geo, mat(color)); mesh.position.set(px, py, pz); group.add(mesh); return mesh; };
+  const box = (w, h, d, color, px, py, pz) => add(new THREE.BoxGeometry(w, h, d), color, px, py, pz);
+  const round = (top, bottom, h, color, px, py, pz, sides = 12) => add(new THREE.CylinderGeometry(top, bottom, h, sides), color, px, py, pz);
+
+  // three grassy terraces with rock between them
+  [[r, 1.6, 0, 0x4e8a47], [r * 0.82, 1.5, 1.6, 0x6f7480], [r * 0.7, 1.4, 3.1, 0x5c9a52]].forEach(([radius, h, y, color]) => round(radius * 0.9, radius, h, color, 0, y + h / 2, 0, 11));
+  const top = 4.5, half = 3.2;
+  for (let i = 0; i < 9; i++) box(1.7, 0.5, 0.8, 0xa98d68, 0, 0.25 + i * 0.5, r + 0.5 - i * 0.42);   // steps up to the gate
+
+  const stone = 0xb9b4a6, dark = 0x8f8a7e;
+  for (const [w, d, px, pz] of [[half * 2, 0.6, 0, -half], [half * 2, 0.6, 0, half], [0.6, half * 2, -half, 0], [0.6, half * 2, half, 0]]) box(w, 2, d, stone, px, top + 1, pz);
+  for (let i = -2; i <= 2; i++) for (const [px, pz] of [[i * 1.1, -half], [i * 1.1, half], [-half, i * 1.1], [half, i * 1.1]]) box(0.55, 0.45, 0.55, stone, px, top + 2.2, pz);
+  box(1.5, 1.6, 0.2, 0x3a2414, 0, top + 0.8, half + 0.32);   // the gate
+  for (const px of [-half, half]) for (const pz of [-half, half]) {
+    round(0.95, 1.05, 3.6, stone, px, top + 1.8, pz);
+    add(new THREE.ConeGeometry(1.3, 1.7, 10), 0x8c2f27, px, top + 4.45, pz);
+  }
+  box(3, 4.2, 3, dark, 0, top + 2.1, -0.6);   // the keep
+  for (const px of [-1.2, 0, 1.2]) for (const pz of [-1.8, 0.6]) box(0.5, 0.45, 0.5, dark, px, top + 4.4, pz);
+  for (const px of [-0.7, 0.7]) box(0.35, 0.6, 0.1, 0xffd36e, px, top + 3, 0.93);
+
+  round(0.12, 0.16, 7, 0x6b4a2f, 0, top + 7.7, -0.6, 6);
+  add(new THREE.SphereGeometry(0.28, 8, 6), 0xe6c15a, 0, top + 11.3, -0.6);
+  // The cloth stays flat to the pole at one edge and ripples towards the other. Unlit, so the logo reads at night.
+  const w = 6, h = 4, geo = new THREE.PlaneGeometry(w, h, 24, 1);
+  geo.translate(w / 2, 0, 0);
+  const cloth = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: flagTexture(world), side: THREE.DoubleSide, fog: false }));
+  // Placed in world space, so it faces the usual view whichever way the gate points.
+  cloth.position.set(x - Math.sin(group.rotation.y) * 0.6, top + 9, z - Math.cos(group.rotation.y) * 0.6);
+  scene.add(cloth);
+  const points = geo.attributes.position;
+  return (t) => {
+    for (let i = 0; i < points.count; i++) { const along = points.getX(i) / w; points.setZ(i, Math.sin(along * 7 - t * 4) * 0.45 * along); }
+    points.needsUpdate = true;
+  };
+}
+
 export function createScene(canvas, world, maxAgents = 5000) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
@@ -49,6 +115,9 @@ export function createScene(canvas, world, maxAgents = 5000) {
   const sea = new THREE.Mesh(new THREE.PlaneGeometry(1400, 1400), mat(GROUND[WATER]));
   sea.rotation.x = -Math.PI / 2; sea.position.y = -0.35;
   scene.add(sea);
+
+  /* ---------- the castle on the hill, flying the coin's flag ---------- */
+  const flag = castleOnHill(scene, world);
 
   /* ---------- trees and rocks ---------- */
   const many = (geo, material, list, place) => {
@@ -334,6 +403,7 @@ export function createScene(canvas, world, maxAgents = 5000) {
   // Day and night follow the server clock, so everyone has the same sky.
   const DAY = new THREE.Color(0x87b8e8), NIGHT = new THREE.Color(0x3a4a78);
   function drawSky(serverMs, t) {
+    flag(t);
     const light = Math.max(0, Math.min(1, 0.5 + Math.sin((serverMs / 600000) * Math.PI * 2) * 0.9));
     scene.background.copy(NIGHT).lerp(DAY, light);
     scene.fog.color.copy(scene.background);

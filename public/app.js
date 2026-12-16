@@ -206,6 +206,7 @@ function drawLabels() {
   placed.length = 0;
   for (const s of world.stations) label(s.building.x, 5, s.building.z, s.name, 'place');
   label(0, 6, 0, 'Arrivals', 'place');
+  label(world.hill.x, 8, world.hill.z, 'Castle', 'place');
   const me = agents.get(followId);
   if (me) label(me.x, 2.6, me.z, me.n + ' · ' + activity(me), 'me');
   const hover = hoverAt && nearestToPointer(hoverAt[0], hoverAt[1], 24);

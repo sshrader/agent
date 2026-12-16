@@ -194,13 +194,21 @@ function createLaunchpad({ env, dataDir, siteName, room, listed, onListed }) {
     return { status: r.status === 429 ? 429 : 200, text: await r.text() };
   }
 
+  // A logo the site owner uploads for a coin that was not launched here.
+  function saveImage(dataUrl) {
+    const png = readImage(dataUrl), id = crypto.randomBytes(8).toString('hex');
+    fs.mkdirSync(imageDir, { recursive: true });
+    fs.writeFileSync(path.join(imageDir, id + '.png'), png);
+    return `/images/${id}.png`;
+  }
+
   // Removes a coin's hosted details and image (for abusive uploads).
   function erase(id) {
     if (!/^[a-f0-9]{16}$/.test(String(id))) return;
     for (const f of [path.join(metaDir, id + '.json'), path.join(imageDir, id + '.png')]) fs.rmSync(f, { force: true });
   }
 
-  return { info, challenge, session, metadata, launched, proxy, erase, metaDir, imageDir };
+  return { info, challenge, session, metadata, launched, proxy, erase, saveImage, metaDir, imageDir };
 }
 
 module.exports = { createLaunchpad, poolFor, b58decode, signedBy, PROGRAMS };

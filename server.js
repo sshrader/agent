@@ -6,7 +6,6 @@ const path = require('path');
 const zlib = require('zlib');
 const crypto = require('crypto');
 const { createMap, createRouter } = require('./world/map');
-const { createSim } = require('./world/sim');
 const { createCoin } = require('./world/coin');
 const { createStore } = require('./world/store');
 const { LAYOUT } = require('./world/plots');
@@ -34,8 +33,6 @@ const CA_RE = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 const TICK_MS = 250;
 
 /* ---------- coins ---------- */
-const map = createMap(), router = createRouter(map);
-const worldInfo = createSim({ map, router }).worldInfo();
 const store = createStore(DATA_DIR);
 const saved = store.load();
 if (saved.layout !== LAYOUT) saved.towns = {};
@@ -59,7 +56,9 @@ function start(config) {
   const demo = config.ca === 'demo';
   const old = coins.get(config.ca);
   if (old) old.stop();
-  const coin = old || createCoin({ map, router, maxAgents: MAX_AGENTS, records: recordsFrom(saved.records[config.ca]), town: saved.towns[config.ca] });
+  // Each coin's island takes its shape from its address, so it is the same after a restart.
+  const map = old ? null : createMap(config.ca);
+  const coin = old || createCoin({ map, router: createRouter(map), maxAgents: MAX_AGENTS, records: recordsFrom(saved.records[config.ca]), town: saved.towns[config.ca] });
   coin.config = config;
   coin.viewers = coin.viewers || new Set();
   coin.status = { holders: null, error: null };
@@ -156,6 +155,7 @@ const FILES = {
   '/nav.js': [path.join(PUBLIC, 'nav.js'), 'text/javascript'],
   '/home.js': [path.join(PUBLIC, 'home.js'), 'text/javascript'],
   '/claim.js': [path.join(PUBLIC, 'claim.js'), 'text/javascript'],
+  '/square.js': [path.join(PUBLIC, 'square.js'), 'text/javascript'],
   '/wallet.js': [path.join(PUBLIC, 'wallet.js'), 'text/javascript'],
   '/launcher.js': [path.join(PUBLIC, 'launcher.js'), 'text/javascript'],
   '/launch-kit.js': [path.join(__dirname, 'dist', 'launch.js'), 'text/javascript'],
@@ -193,9 +193,9 @@ function json(req, res, status, data) {
 
 const coinSummary = ([ca, c]) => ({ ca, name: c.config.name, symbol: c.config.symbol, demo: ca === 'demo',
   cluster: c.config.cluster || null, image: c.config.image || null, launched: !!c.config.meta, holders: c.status.holders, agents: c.sim.agents.size, error: c.status.error });
-const worldFor = (ca, coin) => Object.assign({}, worldInfo, {
+const worldFor = (ca, coin) => Object.assign(coin.sim.worldInfo(), {
   site: SITE_NAME, name: coin.config.name, symbol: coin.config.symbol, demo: ca === 'demo',
-  token: ca === 'demo' ? null : { ca, cluster: coin.config.cluster }
+  token: ca === 'demo' ? null : { ca, cluster: coin.config.cluster }, image: coin.config.image || null
 });
 
 /* ---------- admin ---------- */
@@ -227,9 +227,11 @@ async function addCoin(body) {
     addedAt: (known && known.config.addedAt) || Date.now()
   });
   toUnits(config.minHold, 0);
+  const logo = body.image ? String(body.image) : '';
   const { url, cluster } = rpcFor(env, chosen);
   await readMint(url, ca, cluster);   // refuse anything that is not a coin on this network
   if (!coins.has(ca) && Array.from(coins.keys()).filter((k) => k !== 'demo').length >= MAX_COINS) throw new Error(`The limit is ${MAX_COINS} coins.`);
+  if (logo) config.image = launchpad.saveImage(logo);
   start(config);
   demoIfEmpty();
 }
@@ -306,7 +308,7 @@ async function admin(req, res, route) {
       const coin = coins.get(route.slice('/api/admin/raid/'.length));
       if (!coin) return json(req, res, 404, { error: 'No such coin.' });
       if (!coin.sim.startRaid()) return json(req, res, 409, { error: 'A raid is already under way, or the realm has too few workers.' });
-    } else if (route === '/api/admin/coins' && req.method === 'POST') await addCoin(await readBody(req));
+    } else if (route === '/api/admin/coins' && req.method === 'POST') await addCoin(await readBody(req, 600 * 1024));
     else if (route.startsWith('/api/admin/coins/') && req.method === 'DELETE') {
       const ca = route.slice('/api/admin/coins/'.length);
       if (ca === 'demo' || !coins.has(ca)) return json(req, res, 404, { error: 'No such coin.' });

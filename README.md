@@ -51,6 +51,14 @@ A made-up demo world at `/c/demo` is shown only while there are no real coins.
 
 On a coin's page, **Claim my agent** has the wallet sign a free message (no transaction). The owner can then give their agent a task: wander freely, build the town, or work at one of the eight places. The choice is remembered while the wallet stays a holder. Fighters finish a raid before following a new order.
 
+## Islands
+
+Every coin has its own island, shaped from its contract address: different headlands and bays, the same places to work.
+
+## The castle
+
+A castle stands on a hill in every realm, flying the coin's logo. Coins launched here use their own image. For a coin added by address, upload a logo on `/admin` (enter the same address again to add one later); without a logo the flag shows the ticker.
+
 ## Growing and defending
 
 - Holder count unlocks houses, towers, roads, windmills, barracks, a great hall, a castle (125) and a monument (400). 500 holders unlocks everything. Workers have to build them; progress is saved. What is built stays if holders leave.

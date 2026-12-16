@@ -233,7 +233,7 @@ function createSim(opts = {}) {
   const snapshot = () => Array.from(agents.values(), view);
   function worldInfo() {
     return {
-      size: map.size, ground: Buffer.from(map.ground).toString('base64'), decor: map.decor, portal: map.portal, plots: map.plots,
+      size: map.size, ground: Buffer.from(map.ground).toString('base64'), decor: map.decor, portal: map.portal, plots: map.plots, hill: map.hill,
       stations: map.stations.map((s) => ({ id: s.id, name: s.name, acts: s.acts[0], x: s.x, z: s.z, r: s.r, building: s.building }))
     };
   }

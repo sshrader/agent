@@ -1,6 +1,6 @@
 'use strict';
 // The island: land, water, buildings, decoration and walking routes. The server owns it; browsers draw what it describes.
-const { mulberry } = require('./random');
+const { mulberry, hash } = require('./random');
 const { KINDS, WANTED, ROAD_RINGS } = require('./plots');
 
 const SIZE = 144, HALF = SIZE / 2;
@@ -26,18 +26,55 @@ const STATIONS = [
     acts: ['Forging tools', 'Repairing gear', 'Stoking the furnace'], load: 'Hauling tools' }
 ];
 const PORTAL = { x: 0, z: 0, r: 4 };
+// The castle hill. It sits where nothing else is ever built, so adding it moved no building or road.
+const HILL = { x: 32, z: -38, r: 8 };
 
 const idx = (cx, cz) => cz * SIZE + cx;
 const toCell = (v) => Math.max(0, Math.min(SIZE - 1, Math.floor(v + HALF)));
 const centre = (c) => c - HALF + 0.5;
 
-function createMap() {
+// A coastline of its own for each seed: the distance from the middle to the shore in every direction.
+// It bulges and pinches into headlands and bays, but never cuts into anything that has to be on land.
+function coastline(seed) {
+  const rnd = mulberry(hash('coast:' + seed));
+  const waves = [2, 3, 4, 5, 7].map((k) => ({ k, size: (rnd() * 13) / Math.sqrt(k), turn: rnd() * 6.283 }));
+  const marks = Array.from({ length: 5 }, (_, i) => ({ a: rnd() * 6.283, width: 0.14 + rnd() * 0.22, size: (i < 3 ? -1 : 1) * (8 + rnd() * 12) }));
+  const base = 54 + rnd() * 6;
+  const kept = STATIONS.filter((s) => s.id !== 'dock').flatMap((s) => [
+    [s.x, s.z, s.r + 4], [s.building.x, s.building.z, Math.hypot(s.building.w, s.building.d) / 2 + 3]
+  ]).concat([[HILL.x, HILL.z, HILL.r + 4]]);
+  return (a) => {
+    let r = base;
+    for (const w of waves) r += Math.sin(a * w.k + w.turn) * w.size;
+    for (const m of marks) { const off = Math.atan2(Math.sin(a - m.a), Math.cos(a - m.a)); r += m.size * Math.exp(-((off / m.width) ** 2)); }
+    r = Math.max(43, Math.min(70, r));
+    for (const [x, z, pad] of kept) {
+      const d = Math.hypot(x, z), off = a - Math.atan2(z, x), side = d * Math.sin(off);
+      if (Math.cos(off) > 0 && Math.abs(side) < pad) r = Math.max(r, d * Math.cos(off) + Math.sqrt(pad * pad - side * side));
+    }
+    return Math.min(70.5, r);
+  };
+}
+const round = (a) => 65 + Math.sin(a * 3 + 1) * 1.8 + Math.sin(a * 7) * 1.1;
+
+// The fishing dock moves with the shore.
+function placeStations(coast) {
+  return STATIONS.map((s) => {
+    if (s.id !== 'dock') return s;
+    const a = Math.atan2(s.z, s.x), r = coast(a) - 7, x = +(Math.cos(a) * r).toFixed(1), z = +(Math.sin(a) * r).toFixed(1);
+    return Object.assign({}, s, { x, z, building: Object.assign({}, s.building, { x: x + s.building.x - s.x, z: z + s.building.z - s.z }) });
+  });
+}
+
+// Without a seed the island is round.
+function createMap(seed) {
+  const coast = seed ? coastline(seed) : round, stations = seed ? placeStations(coast) : STATIONS;
   const rnd = mulberry(1337);
   const ground = new Uint8Array(SIZE * SIZE), blocked = new Uint8Array(SIZE * SIZE), decor = [];
 
   for (let cz = 0; cz < SIZE; cz++) for (let cx = 0; cx < SIZE; cx++) {
     const x = centre(cx), z = centre(cz), a = Math.atan2(z, x);
-    const edge = 65 + Math.sin(a * 3 + 1) * 1.8 + Math.sin(a * 7) * 1.1;
+    const edge = coast(a);
     const d = Math.hypot(x, z);
     ground[idx(cx, cz)] = d > edge ? WATER : d > edge - 3 ? SAND : GRASS;
   }
@@ -46,23 +83,26 @@ function createMap() {
       if (Math.hypot(centre(cx) - x0, centre(cz) - z0) <= r) ground[idx(cx, cz)] = type;
     }
   };
-  for (const s of STATIONS) {   // a road from the plaza to each station, then the station's own ground
+  for (const s of stations) {   // a road from the plaza to each station, then the station's own ground
     const steps = Math.ceil(Math.hypot(s.x, s.z) * 2);
     for (let i = 0; i <= steps; i++) {
       const x = s.x * i / steps, z = s.z * i / steps;
       for (let dx = -1; dx <= 0; dx++) for (let dz = -1; dz <= 0; dz++) ground[idx(toCell(x + dx), toCell(z + dz))] = ROAD;
     }
   }
-  for (const s of STATIONS) paint(s.x, s.z, s.r + 0.5, s.ground);
+  for (const s of stations) paint(s.x, s.z, s.r + 0.5, s.ground);
   paint(PORTAL.x, PORTAL.z, 7, PLAZA);
 
   for (let cz = 0; cz < SIZE; cz++) for (let cx = 0; cx < SIZE; cx++) if (ground[idx(cx, cz)] === WATER) blocked[idx(cx, cz)] = 1;
-  for (const s of STATIONS) {
+  for (const s of stations) {
     const b = s.building;
     for (let cz = toCell(b.z - b.d / 2); cz <= toCell(b.z + b.d / 2 - 0.01); cz++)
       for (let cx = toCell(b.x - b.w / 2); cx <= toCell(b.x + b.w / 2 - 0.01); cx++) blocked[idx(cx, cz)] = 1;
   }
 
+  // Nobody walks through the hill.
+  const onHill = (x, z, extra = 0) => Math.hypot(x - HILL.x, z - HILL.z) <= HILL.r + extra;
+  for (let cz = 0; cz < SIZE; cz++) for (let cx = 0; cx < SIZE; cx++) if (onHill(centre(cx), centre(cz))) blocked[idx(cx, cz)] = 1;
   // Ground is set aside now for everything a realm might build, so routes never have to change later.
   const reserved = new Uint8Array(SIZE * SIZE);
   const fits = (x0, z0, w, d) => {
@@ -70,7 +110,7 @@ function createMap() {
       if (cx < 0 || cz < 0 || cx >= SIZE || cz >= SIZE) return false;
       const i = idx(cx, cz), x = centre(cx), z = centre(cz);
       if (reserved[i] || blocked[i] || ground[i] !== GRASS || Math.hypot(x, z) < 8) return false;
-      if (STATIONS.some((s) => Math.hypot(x - s.x, z - s.z) < s.r + 1)) return false;
+      if (stations.some((s) => Math.hypot(x - s.x, z - s.z) < s.r + 1)) return false;
     }
     return true;
   };
@@ -104,7 +144,7 @@ function createMap() {
   for (const p of plots) if (p.kind === 'road') for (const [x, z] of p.cells) reserved[idx(toCell(x), toCell(z))] = 2;
   for (let i = 0; i < reserved.length; i++) if (reserved[i] === 1) blocked[i] = 1;
 
-  const clearOfWork = (x, z, pad) => Math.hypot(x, z) > 9 && STATIONS.every((s) =>
+  const clearOfWork = (x, z, pad) => Math.hypot(x, z) > 9 && stations.every((s) =>
     Math.hypot(x - s.x, z - s.z) > s.r + pad && (Math.abs(x - s.building.x) > s.building.w / 2 + 1 || Math.abs(z - s.building.z) > s.building.d / 2 + 1));
   const scatter = (kind, count, pick) => {
     let placed = 0;
@@ -126,7 +166,7 @@ function createMap() {
   const reach = field(blocked, toCell(PORTAL.x), toCell(PORTAL.z));
   for (let i = 0; i < blocked.length; i++) if (reach[i] < 0) blocked[i] = 1;
 
-  return { size: SIZE, ground, blocked, decor, plots, stations: STATIONS, portal: PORTAL };
+  return { size: SIZE, ground, blocked, decor: decor.filter((d) => !onHill(d.x, d.z, 1)), plots, stations, coast, portal: PORTAL, hill: HILL };
 }
 
 // Walking distance from every cell to one destination (8 directions, without cutting corners).
@@ -161,13 +201,16 @@ function clearLine(blocked, x0, z0, x1, z1) {
   return true;
 }
 
+// Islands share one bounded store of routes, so memory does not grow with the number of coins.
+let routers = 0;
+const cache = new Map();
 function createRouter(map) {
-  const cache = new Map();
+  const own = ++routers * SIZE * SIZE;
   const fieldFor = (goal) => {
-    let f = cache.get(goal);
+    let f = cache.get(own + goal);
     if (!f) {
       if (cache.size >= 1500) cache.clear();   // keeps memory bounded when goals move, as in a fight
-      f = field(map.blocked, goal % SIZE, (goal / SIZE) | 0); cache.set(goal, f);
+      f = field(map.blocked, goal % SIZE, (goal / SIZE) | 0); cache.set(own + goal, f);
     }
     return f;
   };
