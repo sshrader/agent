@@ -34,7 +34,8 @@ export const explorerTx = (cfg, sig) => 'https://explorer.solana.com/tx/' + sig 
 
 // Connects and refuses to continue if the RPC is not the network the page says it is.
 export async function open(cluster) {
-  const cfg = config(cluster), conn = new Connection(cfg.rpc, 'confirmed');
+  // LAUNCH_RPC_HEADERS is set by the admin page, whose password opens the server's RPC for either network.
+  const cfg = config(cluster), conn = new Connection(cfg.rpc, { commitment: 'confirmed', httpHeaders: globalThis.LAUNCH_RPC_HEADERS });
   const genesis = await conn.getGenesisHash();
   if (!!cfg.mainnet !== (genesis === MAINNET_GENESIS)) throw new Error('The RPC is not answering as ' + cfg.label + '. Refusing to continue.');
   return { cfg, conn };

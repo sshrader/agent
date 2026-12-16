@@ -129,6 +129,15 @@ test('a devnet launch is listed beside a mainnet coin, each read from its own ne
     await new Promise((r) => setTimeout(r, 2100));
     assert.strictEqual((await raid(mint, { kind: 'bears' }, session)).status, 429);
 
+    // The platform settings, and the RPC for the network the launcher is not on, are for the site owner alone.
+    const platforms = await (await fetch(base + '/api/admin/platform', { headers: { 'x-admin-token': 'pw' } })).json();
+    assert.deepStrictEqual(Object.keys(platforms.networks), ['mainnet', 'devnet']);
+    assert.strictEqual((await fetch(base + '/api/admin/platform')).status, 401);
+    const rpcCall = async (headers) => (await fetch(base + '/api/rpc/mainnet', { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'getSlot' }) })).status;
+    assert.strictEqual(await rpcCall({}), 404);
+    assert.strictEqual(await rpcCall({ 'x-admin-token': 'wrong' }), 404);
+    assert.strictEqual(await rpcCall({ 'x-admin-token': 'pw' }), 200);
+
     const removed = await fetch(`${base}/api/admin/coins/${mint}?erase=1`, { method: 'DELETE', headers: { 'x-admin-token': 'pw' } });
     assert.strictEqual(removed.status, 200);
     assert.strictEqual((await fetch(base + new URL(saved.uri).pathname)).status, 404);

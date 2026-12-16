@@ -161,6 +161,8 @@ const FILES = {
   '/sea.js': [path.join(PUBLIC, 'sea.js'), 'text/javascript'],
   '/backdrop.svg': [path.join(PUBLIC, 'backdrop.svg'), 'image/svg+xml'],
   '/account.js': [path.join(PUBLIC, 'account.js'), 'text/javascript'],
+  '/icon.png': [path.join(PUBLIC, 'icon.png'), 'image/png'],
+  '/platform-admin.js': [path.join(PUBLIC, 'platform-admin.js'), 'text/javascript'],
   '/money.js': [path.join(PUBLIC, 'money.js'), 'text/javascript'],
   '/square.js': [path.join(PUBLIC, 'square.js'), 'text/javascript'],
   '/wallet.js': [path.join(PUBLIC, 'wallet.js'), 'text/javascript'],
@@ -275,7 +277,7 @@ async function launchApi(req, res, route) {
     const body = await readBody(req, rpc ? 200 * 1024 : route === '/api/launch/metadata' ? 600 * 1024 : 4096);
     if (!body || typeof body !== 'object') return json(req, res, 400, { error: 'Send a JSON object.' });
     const ip = clientIp(req), token = String(req.headers.authorization || '').replace(/^Bearer /, '');
-    if (rpc) { const out = await launchpad.proxy(rpc[1], body, ip); return reply(req, res, out.status, 'application/json; charset=utf-8', out.text); }
+    if (rpc) { const out = await launchpad.proxy(rpc[1], body, ip, !!ADMIN_TOKEN && !!req.headers['x-admin-token'] && failures < 20 && isAdmin(req)); return reply(req, res, out.status, 'application/json; charset=utf-8', out.text); }
     if (route === '/api/claim/challenge') return json(req, res, 200, claims.challenge(body, ip));
     if (route === '/api/claim/session') return json(req, res, 200, claims.session(body));
     // Only the wallet that created a coin may send a raid on its realm, and not too often.
@@ -347,7 +349,8 @@ async function admin(req, res, route) {
       if (ca === envCa) return json(req, res, 409, { error: 'This coin comes from TOKEN_CA. Remove that variable on the server first.' });
       if (/[?&]erase=1\b/.test(req.url)) launchpad.erase(coins.get(ca).config.meta);
       drop(ca); delete saved.records[ca]; delete saved.towns[ca]; demoIfEmpty();
-    } else if (!(route === '/api/admin/coins' && req.method === 'GET')) return json(req, res, 404, { error: 'Not found' });
+    } else if (route === '/api/admin/platform' && req.method === 'GET') return json(req, res, 200, { site: SITE_NAME, web: baseUrl(req), networks: launchpad.platforms() });
+    else if (!(route === '/api/admin/coins' && req.method === 'GET')) return json(req, res, 404, { error: 'Not found' });
     const stored = req.method === 'GET' ? true : save();
     return json(req, res, 200, { coins: Array.from(coins, coinSummary), temporary: TEMPORARY, stored });
   } catch (e) { return json(req, res, 400, { error: e.message }); }

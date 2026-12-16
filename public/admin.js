@@ -1,4 +1,5 @@
 import { square } from './square.js';
+import { showPlatform } from './platform-admin.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, text) => { const e = document.createElement(tag); e.textContent = text || ''; return e; };
@@ -34,7 +35,8 @@ async function call(path, method = 'GET', body) {
   } catch (e) { $('msg').textContent = 'The server did not answer.'; return false; }
 }
 async function signIn() {
-  if (await call('/api/admin/coins')) { try { sessionStorage.setItem('adminToken', token); } catch (e) { /* storage blocked */ } }
+  if (await call('/api/admin/coins')) {
+    showPlatform(); try { sessionStorage.setItem('adminToken', token); } catch (e) { /* storage blocked */ } }
 }
 $('login').addEventListener('submit', (e) => { e.preventDefault(); token = $('token').value; signIn(); });
 $('add').addEventListener('submit', async (e) => {

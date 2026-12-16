@@ -183,3 +183,14 @@ button.gold { background: linear-gradient(#ffe39a, #c9972c); border-color: #fff0
 #powers strong { font-family: var(--title); color: var(--accent); }
 #powers .row button { flex: 1; padding: 6px 4px; font-size: 12px; border-color: #c0392b; }
 #powerMsg { margin: 0; font-size: 13px; }
+
+/* the admin page's platform section */
+.plat { margin-top: 24px; padding: 16px; display: grid; gap: 10px; }
+.plat h2, .plat p { margin: 0; }
+.plat label { display: grid; gap: 4px; }
+.plat input, .plat select { font: inherit; padding: 8px; border-radius: 6px; border: 1px solid #8a6a2f; background: #141518; color: #f1ead6; }
+.plat pre { margin: 0; font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.plat ol { margin: 0; padding-left: 20px; overflow-wrap: anywhere; }
+.page .plat li { display: list-item; background: none; border: 0; box-shadow: none; padding: 0; margin: 0; }
+.plat li.err { color: #ff9b8a; } .plat li.ok { color: #b7e58a; } .plat li.warn { color: #ffd36e; }
+.plat a { color: #ffd36e; }

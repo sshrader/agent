@@ -181,13 +181,15 @@ function createLaunchpad({ env, dataDir, siteName, room, listed, onListed }) {
   }
 
   // Passes a few RPC calls on to the private RPC, so its address never reaches the browser.
-  async function proxy(which, body, ip) {
-    if (which !== cluster || !privateRpc || off) throw fail(404, 'No private RPC is set up for that network.');
+  async function proxy(which, body, ip, owner) {
+    // The public may use the launcher's network. The site owner may use either, to manage the platform account.
+    const rpc = which === cluster ? privateRpc : owner ? String((which === 'mainnet' ? env.RPC_URL : env.DEVNET_RPC_URL) || '').trim() : '';
+    if (!rpc || (off && !owner)) throw fail(404, 'No private RPC is set up for that network.');
     const key = 'rpc:' + ip, now = Date.now(), recent = (hits.get(key) || []).filter((t) => now - t < 3600000);
     if (recent.length >= 3000) throw fail(429, 'Too many requests. Try again later.');
     recent.push(now); hits.set(key, recent);
     if (!body || Array.isArray(body) || !RPC_METHODS.has(body.method)) throw fail(400, 'That call is not allowed.');
-    const r = await fetch(privateRpc, {
+    const r = await fetch(rpc, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(20000),
       body: JSON.stringify({ jsonrpc: '2.0', id: body.id == null ? 1 : body.id, method: body.method, params: Array.isArray(body.params) ? body.params : [] })
     }).catch(() => { throw fail(502, 'The RPC did not answer.'); });
@@ -208,7 +210,14 @@ function createLaunchpad({ env, dataDir, siteName, room, listed, onListed }) {
     for (const f of [path.join(metaDir, id + '.json'), path.join(imageDir, id + '.png')]) fs.rmSync(f, { force: true });
   }
 
-  return { info, challenge, session, metadata, launched, proxy, erase, saveImage, metaDir, imageDir };
+  // What the admin page needs to create a platform account, or claim from the one that is set.
+  const platforms = () => Object.fromEntries(['mainnet', 'devnet'].map((c) => [c, {
+    program: PROGRAMS[c],
+    platformId: String((c === 'mainnet' ? env.PLATFORM_ID : env.DEVNET_PLATFORM_ID) || '').trim(),
+    rpc: !!String((c === 'mainnet' ? env.RPC_URL : env.DEVNET_RPC_URL) || '').trim()
+  }]));
+
+  return { platforms, info, challenge, session, metadata, launched, proxy, erase, saveImage, metaDir, imageDir };
 }
 
 module.exports = { createLaunchpad, poolFor, b58decode, signedBy, PROGRAMS };

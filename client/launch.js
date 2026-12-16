@@ -8,9 +8,11 @@ import { checkLaunchTx, MAX_BATCH } from './guard.js';
 import { vaultPair, withUpgradedVaults } from './vaults.js';
 import { signInTime, explorerTx, message, open, phase, sendAndPoll } from './common.js';
 
+export { createPlatform, claimPlatformFees } from './platform.js';
+
 const COST_PER_COIN = 0.03; // rough rent and network fees for one launch, in SOL
 
-function loadRaydium(cfg, conn, owner) {
+export function loadRaydium(cfg, conn, owner) {
   return Raydium.load(Object.assign(
     { connection: conn, owner, cluster: cfg.mainnet ? 'mainnet' : 'devnet', disableFeatureCheck: true, disableLoadToken: true, blockhashCommitment: 'confirmed' },
     cfg.mainnet ? {} : { urlConfigs: DEV_API_URLS }

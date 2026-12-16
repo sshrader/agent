@@ -30,6 +30,18 @@
       <button>Add or update coin</button>
     </form>
     <ul id="coins"></ul>
+
+    <section class="box plat">
+      <h2>LaunchLab platform</h2>
+      <p>One time per network. The wallet you connect owns the platform and receives its share of trade fees. Use a wallet that has no other platform.</p>
+      <pre id="platNow"></pre>
+      <label>Network<select id="platNet"><option value="mainnet">Mainnet</option><option value="devnet">Devnet</option></select></label>
+      <label>Platform name<input id="platName" maxlength="32"></label>
+      <label>Platform fee % (0 to 2)<input id="platFee" type="number" min="0" max="2" step="0.05" value="0.5"></label>
+      <label>Creator fee % (0 to 0.5)<input id="platCreatorFee" type="number" min="0" max="0.5" step="0.05" value="0.5"></label>
+      <div class="row"><button type="button" id="platCreate">Create platform</button><button type="button" id="platClaim">Claim platform fees</button></div>
+      <ol id="platLog" role="status"></ol>
+    </section>
   </div>
 </main>
 <script type="module" src="/admin.js"></script>

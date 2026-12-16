@@ -75,6 +75,10 @@ The button in the front page's menu lists the visitor's workers and fills in **F
 
 The wallet that created a coin can send a bear pack or a longboat of raiders at its realm: press **Claim my agent** on the realm page and sign with that wallet. One raid every 10 minutes (`RAID_COOLDOWN_SECONDS`). Coins added on `/admin` need the creator wallet filled in.
 
+## Your LaunchLab platform
+
+Without a platform of its own the site launches on Raydium's and earns no platform fee. On `/admin`, under **LaunchLab platform**, choose the network, connect the wallet that should own it and press **Create platform**, then set the address it shows as `PLATFORM_ID` (devnet: `DEVNET_PLATFORM_ID`). A wallet can own one platform per network. **Claim platform fees** sends what has built up to that wallet. Set `PUBLIC_URL` first: the site's address and icon are stored with the platform.
+
 ## Market cap
 
 Shown on each realm and its card. Mainnet coins are read from [DexScreener](https://dexscreener.com), in dollars. Devnet coins, and mainnet coins it does not list yet, are priced from their LaunchLab pool while on the bonding curve. `MARKET=off` turns it off.
