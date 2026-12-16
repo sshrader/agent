@@ -28,6 +28,11 @@ async function call(path, method = 'GET', body) {
       raid.addEventListener('click', () => call('/api/admin/raid/' + c.ca, 'POST'));
       const founder = el('button', c.founder ? 'Unset founder' : 'Make founder');
       founder.addEventListener('click', () => call('/api/admin/founder/' + c.ca, c.founder ? 'DELETE' : 'POST'));
+      // The server refuses to remove this one, so say why here rather than after the click.
+      if (c.pinned) {
+        remove.disabled = true;
+        left.append(el('span', 'Set by TOKEN_CA in Railway. Delete that variable and redeploy, then remove it here.'));
+      }
       li.append(left, founder, raid, remove);
       return li;
     }));

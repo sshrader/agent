@@ -200,7 +200,7 @@ function json(req, res, status, data) {
   reply(req, res, status, 'application/json; charset=utf-8', body, body.length > 1400 ? zlib.gzipSync(body) : null);
 }
 
-const coinSummary = ([ca, c]) => ({ ca, name: c.config.name, symbol: c.config.symbol, demo: ca === 'demo', founder: !!c.config.founder,
+const coinSummary = ([ca, c]) => ({ ca, name: c.config.name, symbol: c.config.symbol, demo: ca === 'demo', founder: !!c.config.founder, pinned: ca === envCa,
   cluster: c.config.cluster || null, image: c.config.image || null, launched: !!c.config.meta, market: market.get(ca), holders: c.status.holders, agents: c.sim.agents.size, error: c.status.error });
 const worldFor = (ca, coin) => Object.assign(coin.sim.worldInfo(), {
   site: SITE_NAME, name: coin.config.name, symbol: coin.config.symbol, demo: ca === 'demo',
