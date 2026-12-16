@@ -147,3 +147,32 @@ button.gold { background: linear-gradient(#ffe39a, #c9972c); border-color: #fff0
 .home .grid li::after { content: ''; position: absolute; inset: 4px; border: 1px solid rgba(201, 151, 44, 0.22); border-radius: 3px; pointer-events: none; }
 .home .grid li:hover { transform: translateY(-3px); border-color: #f4cc55; }
 @media (prefers-reduced-motion: reduce) { .home .grid li { transition: none; } .home .grid li:hover { transform: none; } }
+
+/* the menu: flat, with crisp edges, icons and a gold marker on the open page */
+.side { background: #17181c; border-right: 1px solid #c9972c; gap: 2px; padding: 18px 0; overflow-y: auto; }
+.page .side a { display: flex; align-items: center; gap: 12px; padding: 11px 18px; border: 0; border-left: 3px solid transparent; border-radius: 0; color: #d9d6cd; font-weight: 500; }
+.side a svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linejoin: round; stroke-linecap: round; }
+.page .side a:hover { background: #202127; color: #fff; }
+.page .side a[aria-current] { background: linear-gradient(90deg, rgba(244, 204, 85, 0.16), transparent); border-left-color: var(--accent); color: var(--accent); font-weight: 700; }
+.page .side a.brand { display: block; font-size: 17px; white-space: nowrap; margin: 0 0 12px; padding: 0 18px 16px; border-left: 0; border-bottom: 1px solid rgba(201, 151, 44, 0.35); background: none; color: var(--accent); }
+.purse { margin: auto 12px 0; padding-top: 14px; border-top: 1px solid rgba(201, 151, 44, 0.35); display: grid; gap: 8px; }
+.purse .gold { width: 100%; padding: 0 8px; min-height: 40px; font-size: 13px; line-height: 36px; }
+.purse [hidden] { display: none; }
+.who { display: flex; align-items: center; gap: 8px; }
+.who i { width: 8px; height: 8px; border-radius: 50%; background: #5fd07a; flex: none; }
+.who code { font-size: 12px; margin-right: auto; }
+.side .who button { margin: 0; min-height: 26px; padding: 0 8px; font-size: 11px; }
+#walletWorkers { display: grid; gap: 2px; margin-top: 8px; font-size: 12px; max-height: 130px; overflow-y: auto; }
+.page .side #walletWorkers a { display: block; padding: 4px 0; border: 0; background: none; color: #ffd36e; }
+#walletWorkers span, #walletNote { color: var(--muted); font-size: 12px; margin: 0; }
+.side #replay { margin: 10px 12px 0; flex: none; background: none; border: 0; color: var(--muted); font-size: 12px; text-decoration: underline; cursor: pointer; }
+@media (max-width: 720px) {
+  .side { flex-direction: row; padding: 6px; border-right: 0; border-bottom: 1px solid #c9972c; overflow: visible; }
+  .page .side a { gap: 6px; padding: 8px 10px; border-left: 0; border-bottom: 2px solid transparent; }
+  .page .side a[aria-current] { border-bottom-color: var(--accent); background: none; }
+  .page .side a.brand, .side #replay { display: none; }
+  .side a svg { display: none; }
+  .purse { margin: 4px 0 0; padding: 6px 0 0; border: 0; width: 100%; justify-items: center; }
+  .purse .gold { width: auto; padding: 0 18px; }
+  .side .purse button:not([hidden]) { display: inline-block; }
+}

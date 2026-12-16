@@ -12,10 +12,18 @@
 <body>
 <nav class="side" aria-label="Pages">
   <a class="brand" href="#realms">Age of Memes</a>
-  <a href="#realms">Realms</a>
-  <a href="#launch">Launch a coin</a>
-  <a href="#find">Find my worker</a>
-  <a href="#how">How it works</a>
+  <a href="#realms"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21V9l2 0V6h3v3h2V4h2v5h2V6h3v3h2v12h-6v-4a2 2 0 0 0-4 0v4z"/></svg>Realms</a>
+  <a href="#launch"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 21V3M6 4h13l-3 4 3 4H6"/></svg>Launch a coin</a>
+  <a href="#find"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l5 5"/></svg>Find my worker</a>
+  <a href="#how"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6C9.500 4 6 4 3 5v14c3-1 6.500-1 9 1 2.500-2 6-2 9-1V5c-3-1-6.500-1-9 1zM12 6v14"/></svg>How it works</a>
+  <div class="purse">
+    <button type="button" id="connect" class="gold">Connect wallet</button>
+    <div id="account" hidden>
+      <div class="who"><i></i><code id="walletAddr"></code><button type="button" id="disconnect">Disconnect</button></div>
+      <div id="walletWorkers"></div>
+    </div>
+    <p id="walletNote" role="status" hidden></p>
+  </div>
   <button type="button" id="replay">Replay the intro</button>
 </nav>
 <main>
@@ -88,9 +96,10 @@
   </div>
   </section>
 
-  <footer>Balances are public information read from Solana. Your wallet is only connected if you launch a coin, and you approve every transaction in it. Sell out and your worker leaves.</footer>
+  <footer>Balances are public information read from Solana. Connecting a wallet only shares its public address. You approve every transaction in your wallet. Sell out and your worker leaves.</footer>
 </main>
 <script type="module" src="/nav.js"></script>
+<script type="module" src="/account.js"></script>
 <script type="module" src="/home.js"></script>
 <script type="module" src="/launcher.js"></script>
 <script type="module" src="/intro.js"></script>

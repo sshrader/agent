@@ -67,6 +67,10 @@ On `/admin`, **Make founder** on a coin puts it first on the front page, with th
 
 The launch form asks what to do once the coin exists: stay on the page, go to the realm, or open the coin on GMGN (mainnet only). GMGN opens in a new tab, so pop-ups must be allowed.
 
+## Connect wallet
+
+The button in the front page's menu lists the visitor's workers and fills in **Find my worker**. It reads the public address only; nothing is signed.
+
 ## Market cap
 
 Shown on each realm and its card. Mainnet coins are read from [DexScreener](https://dexscreener.com), in dollars. Devnet coins, and mainnet coins it does not list yet, are priced from their LaunchLab pool while on the bonding curve. `MARKET=off` turns it off.
