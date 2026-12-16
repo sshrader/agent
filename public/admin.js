@@ -1,0 +1,36 @@
+const $ = (id) => document.getElementById(id);
+const el = (tag, text) => { const e = document.createElement(tag); e.textContent = text || ''; return e; };
+let token = '';
+try { token = sessionStorage.getItem('adminToken') || ''; } catch (e) { /* storage blocked */ }
+
+async function call(path, method = 'GET', body) {
+  $('msg').textContent = method === 'GET' ? '' : 'Working...';
+  try {
+    const res = await fetch(path, { method, headers: { 'x-admin-token': token }, body: body && JSON.stringify(body) });
+    const data = await res.json();
+    if (!res.ok) { $('msg').textContent = data.error; return false; }
+    $('msg').textContent = data.stored ? (method === 'GET' ? '' : 'Saved.') : 'Done, but it could not be saved to disk.';
+    $('login').hidden = true; $('tools').hidden = false; $('temp').hidden = !data.temporary;
+    $('coins').replaceChildren(...data.coins.filter((c) => !c.demo).map((c) => {
+      const li = el('li'), left = el('div'), a = el('a', `${c.name} ($${c.symbol})`), remove = el('button', 'Remove');
+      a.href = '/c/' + c.ca; a.className = 'coin';
+      left.append(a, el('code', c.ca), el('span', c.error ? 'Error: ' + c.error : c.holders === null ? 'Reading holders...' : `${c.holders} holders`));
+      remove.addEventListener('click', () => {
+        if (confirm(`Remove ${c.name}? Its leaderboard history is deleted.`)) call('/api/admin/coins/' + c.ca, 'DELETE');
+      });
+      li.append(left, remove);
+      return li;
+    }));
+    return true;
+  } catch (e) { $('msg').textContent = 'The server did not answer.'; return false; }
+}
+async function signIn() {
+  if (await call('/api/admin/coins')) { try { sessionStorage.setItem('adminToken', token); } catch (e) { /* storage blocked */ } }
+}
+$('login').addEventListener('submit', (e) => { e.preventDefault(); token = $('token').value; signIn(); });
+$('add').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const body = { ca: $('ca').value.trim(), name: $('name').value, symbol: $('symbol').value, minHold: $('minHold').value };
+  if (await call('/api/admin/coins', 'POST', body)) $('add').reset();
+});
+if (token) signIn();

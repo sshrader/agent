@@ -10,11 +10,11 @@ const BOOT_MS = 2500;
 
 function createSim(opts = {}) {
   const map = opts.map || createMap();
-  const router = createRouter(map);
+  const router = opts.router || createRouter(map);   // shared between coins, with its route cache
   const rnd = opts.rand || Math.random;
   const max = opts.maxAgents || 2000;
   const agents = new Map();              // wallet address -> agent
-  const changed = new Set(), gone = [], feed = [];
+  const changed = new Set(), gone = [], feed = [], held = new Set();
   let nextId = 1;
   const station = (id) => map.stations.find((s) => s.id === id);
 
@@ -29,7 +29,8 @@ function createSim(opts = {}) {
       hue: (own() * 360) | 0,
       fav: map.stations[(own() * map.stations.length) | 0].id,
       spd: +(2.1 + own() * 0.9).toFixed(2),
-      born: now, path: [at], t0: now, end: now + BOOT_MS, at: null, act: 'Booting up', anim: 'idle', carry: 0, done: 0
+      born: now, path: [at], t0: now, end: now + BOOT_MS, at: null, act: 'Booting up', anim: 'idle', carry: 0,
+      done: opts.crates ? opts.crates(address) : 0, bal: 0, pct: 0, rank: 0
     };
     agents.set(address, a);
     changed.add(a);
@@ -53,7 +54,7 @@ function createSim(opts = {}) {
       a.carry = 1; a.act = here.load + ' to the Market'; a.anim = 'idle'; a.at = market.id;
       a.end = now + walk(a, router.spot(market, rnd), now) + 2000;
     } else {
-      if (a.carry) { a.done++; log(a, 'delivered a crate to the Market', now); a.carry = 0; }
+      if (a.carry) { a.done++; if (opts.onDeliver) opts.onDeliver(a.w, a.done); log(a, 'delivered a crate to the Market', now); a.carry = 0; }
       let next = rnd() < 0.45 ? station(a.fav) : map.stations[(rnd() * map.stations.length) | 0];
       if (next.id === a.at) next = map.stations[(map.stations.indexOf(next) + 1) % map.stations.length];
       a.at = next.id; a.act = next.acts[(rnd() * next.acts.length) | 0]; a.anim = next.anim;
@@ -67,7 +68,7 @@ function createSim(opts = {}) {
   function sync(addresses, now = Date.now()) {
     const wanted = new Set(addresses);
     for (const [w, a] of agents) if (!wanted.has(w)) {
-      agents.delete(w); changed.delete(a); gone.push(a.id); log(a, 'powered down', now);
+      agents.delete(w); changed.delete(a); held.delete(a); gone.push(a.id); log(a, 'powered down', now);
     }
     for (const w of wanted) {
       if (agents.size >= max) break;
@@ -75,13 +76,21 @@ function createSim(opts = {}) {
     }
   }
 
+  // What each wallet holds: its balance, share of supply and place among holders. Sent only when it changes.
+  function setHoldings(rows) {
+    for (const { w, bal, pct, rank } of rows) {
+      const a = agents.get(w);
+      if (a && (a.bal !== bal || a.pct !== pct || a.rank !== rank)) { a.bal = bal; a.pct = pct; a.rank = rank; held.add(a); }
+    }
+  }
+
   function tick(now = Date.now()) { for (const a of agents.values()) if (now >= a.end) plan(a, now); }
 
-  const view = (a) => ({ id: a.id, w: a.w, n: a.n, hue: a.hue, spd: a.spd, born: a.born, p: a.path, t0: a.t0, st: a.at, act: a.act, anim: a.anim, carry: a.carry, done: a.done });
+  const view = (a) => ({ id: a.id, w: a.w, n: a.n, hue: a.hue, spd: a.spd, born: a.born, p: a.path, t0: a.t0, st: a.at, act: a.act, anim: a.anim, carry: a.carry, done: a.done, bal: a.bal, pct: a.pct, rank: a.rank });
   function takeChanges() {
-    if (!changed.size && !gone.length && !feed.length) return null;
-    const out = { up: Array.from(changed, view), gone: gone.splice(0), feed: feed.splice(0) };
-    changed.clear();
+    if (!changed.size && !gone.length && !feed.length && !held.size) return null;
+    const out = { up: Array.from(changed, view), gone: gone.splice(0), feed: feed.splice(0), hold: Array.from(held, (a) => [a.id, a.bal, a.pct, a.rank]) };
+    changed.clear(); held.clear();
     return out;
   }
   const snapshot = () => Array.from(agents.values(), view);
@@ -91,7 +100,7 @@ function createSim(opts = {}) {
       stations: map.stations.map((s) => ({ id: s.id, name: s.name, x: s.x, z: s.z, r: s.r, building: s.building }))
     };
   }
-  return { sync, tick, takeChanges, snapshot, worldInfo, agents, map, router };
+  return { sync, setHoldings, tick, takeChanges, snapshot, worldInfo, agents, map, router };
 }
 
 module.exports = { createSim };

@@ -13,6 +13,7 @@
 <div id="labels" aria-hidden="true"></div>
 
 <header class="panel" id="top">
+  <a href="/">All coins</a>
   <h1 id="title">Agent World</h1>
   <p>Every holder gets an agent. <span id="demo" hidden>Demo mode: these holders are simulated.</span></p>
   <p id="coin" hidden>Holders of <code id="ca"></code></p>
@@ -35,7 +36,18 @@
     <strong id="cName"></strong>
     <span id="cAct"></span>
     <code id="cAddr"></code>
+    <span id="cHold"></span>
     <span id="cDone"></span>
+  </div>
+  <button type="button" id="boardToggle" aria-expanded="false">Leaderboards</button>
+  <div id="board" hidden>
+    <div class="row" role="group" aria-label="Choose a leaderboard">
+      <button type="button" data-tab="holders" aria-pressed="true">Holders</button>
+      <button type="button" data-tab="longest" aria-pressed="false">Longest</button>
+      <button type="button" data-tab="workers" aria-pressed="false">Workers</button>
+    </div>
+    <p id="boardNote"></p>
+    <ol id="rows"></ol>
   </div>
 </section>
 

@@ -1,34 +1,137 @@
 'use strict';
-// Serves the page and streams the one shared world to every browser.
+// Serves the pages and streams each coin's shared world to its viewers.
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
+const crypto = require('crypto');
+const { createMap, createRouter } = require('./world/map');
 const { createSim } = require('./world/sim');
+const { createCoin } = require('./world/coin');
+const { createStore } = require('./world/store');
 const { demoHolders } = require('./world/holders');
-const { chainHolders, rpcFor, toUnits } = require('./world/chain-holders');
+const { chainHolders, readMint, rpcFor, toUnits } = require('./world/chain-holders');
 
+const env = process.env;
 const num = (v, def, lo, hi) => (v === undefined || v === '' || !Number.isFinite(Number(v)) ? def : Math.max(lo, Math.min(hi, Number(v))));
-const PORT = Number(process.env.PORT) || 3000;
-const HOST = process.env.HOST || '0.0.0.0';
-const MAX_AGENTS = num(process.env.MAX_AGENTS, 2000, 1, 5000);
-const DEMO_HOLDERS = Math.floor(num(process.env.DEMO_HOLDERS, 150, 1, MAX_AGENTS));
-const DEMO_CHURN_SECONDS = num(process.env.DEMO_CHURN_SECONDS, 4, 1, 3600);
-const MAX_VIEWERS = num(process.env.MAX_VIEWERS, 500, 1, 10000);
-const SITE_NAME = String(process.env.SITE_NAME || 'Agent World').slice(0, 40);
+const PORT = Number(env.PORT) || 3000;
+const HOST = env.HOST || '0.0.0.0';
+const DATA_DIR = env.DATA_DIR || env.RAILWAY_VOLUME_MOUNT_PATH || (fs.existsSync('/data') ? '/data' : path.join(__dirname, 'data'));
+const TEMPORARY = !!env.RAILWAY_ENVIRONMENT && !env.RAILWAY_VOLUME_MOUNT_PATH;   // Railway with no volume: saves are lost on redeploy
+const ADMIN_TOKEN = String(env.ADMIN_TOKEN || '').trim();
+const MAX_COINS = num(env.MAX_COINS, 20, 1, 200);
+const MAX_AGENTS = num(env.MAX_AGENTS, 2000, 1, 5000);
+const DEMO_HOLDERS = Math.floor(num(env.DEMO_HOLDERS, 150, 1, MAX_AGENTS));
+const DEMO_CHURN_SECONDS = num(env.DEMO_CHURN_SECONDS, 4, 1, 3600);
+const HOLDER_POLL_SECONDS = num(env.HOLDER_POLL_SECONDS, 30, 10, 3600);
+const EXCLUDE_WALLETS = new Set(String(env.EXCLUDE_WALLETS || '').split(',').map((w) => w.trim()).filter(Boolean));
+const MAX_VIEWERS = num(env.MAX_VIEWERS, 500, 1, 10000);
+const SITE_NAME = String(env.SITE_NAME || 'Agent World').slice(0, 40);
+const CA_RE = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 const TICK_MS = 250;
-// With TOKEN_CA set, agents follow that coin's real holders. Without it, holders are simulated.
-const TOKEN_CA = String(process.env.TOKEN_CA || '').trim();
-const MIN_HOLD = String(process.env.MIN_HOLD || '0').trim();
-const HOLDER_POLL_SECONDS = num(process.env.HOLDER_POLL_SECONDS, 30, 10, 3600);
-const EXCLUDE_WALLETS = new Set(String(process.env.EXCLUDE_WALLETS || '').split(',').map((w) => w.trim()).filter(Boolean));
 
+/* ---------- coins ---------- */
+const map = createMap(), router = createRouter(map);
+const worldInfo = createSim({ map, router }).worldInfo();
+const store = createStore(DATA_DIR);
+const saved = store.load();
+const coins = new Map();   // ca (or 'demo') -> running coin
+
+const clean = (v, max) => String(v || '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, max);
+const recordsFrom = (rows) => new Map(Object.entries(rows || {}).map(([w, [since, crates, gone]]) => [w, { since, crates, gone }]));
+
+function start(config) {
+  const demo = config.ca === 'demo';
+  const old = coins.get(config.ca);
+  if (old) old.stop();
+  const coin = old || createCoin({ map, router, maxAgents: MAX_AGENTS, records: recordsFrom(saved.records[config.ca]) });
+  coin.config = config;
+  coin.viewers = coin.viewers || new Set();
+  coin.status = { holders: null, error: null };
+  if (demo) {
+    coin.stop = demoHolders({ count: DEMO_HOLDERS, everyMs: DEMO_CHURN_SECONDS * 1000 }, (list, mint) => { coin.update(list, mint); coin.status = { holders: list.length, error: null }; });
+  } else {
+    let url, cluster;
+    try { ({ url, cluster } = rpcFor(env)); } catch (e) { coin.status.error = e.message; coin.stop = () => {}; coins.set(config.ca, coin); return coin; }
+    coin.stop = chainHolders({ url, cluster, mint: config.ca, minHold: config.minHold, exclude: EXCLUDE_WALLETS, everyMs: HOLDER_POLL_SECONDS * 1000 },
+      (list, mint) => coin.update(list, mint),
+      (status) => {
+        if (status.error && status.error !== coin.status.error) console.error(`${config.symbol}: holder read failed: ${status.error}`);
+        coin.status = Object.assign({}, coin.status, status);
+      });
+  }
+  coins.set(config.ca, coin);
+  return coin;
+}
+
+function drop(ca) {
+  const coin = coins.get(ca);
+  if (!coin) return;
+  coin.stop();
+  for (const res of coin.viewers) res.end();
+  coins.delete(ca);
+}
+
+// A made-up demo world is shown only while there are no real coins.
+function demoIfEmpty() {
+  const real = Array.from(coins.keys()).some((k) => k !== 'demo');
+  if (real) drop('demo');
+  else if (!coins.has('demo')) start({ ca: 'demo', name: 'Demo world', symbol: 'DEMO', minHold: '0' });
+}
+
+// Coins saved earlier, plus TOKEN_CA from the settings.
+const envCa = String(env.TOKEN_CA || '').trim();
+if (envCa && !CA_RE.test(envCa)) throw new Error('TOKEN_CA is not a Solana address');
+toUnits(env.MIN_HOLD || '0', 0);
+if (envCa && !saved.coins.some((c) => c.ca === envCa)) saved.coins.push({ ca: envCa, name: clean(env.TOKEN_NAME, 40) || envCa.slice(0, 4) + '...' + envCa.slice(-4), symbol: clean(env.TOKEN_SYMBOL, 12) || 'COIN', minHold: env.MIN_HOLD || '0', addedAt: Date.now() });
+for (const c of saved.coins) start(c);
+demoIfEmpty();
+
+function save() {
+  const list = [], records = {};
+  for (const [ca, coin] of coins) {
+    if (ca === 'demo') continue;
+    list.push(coin.config);
+    records[ca] = Object.fromEntries(Array.from(coin.records, ([w, r]) => [w, [r.since, r.crates, r.gone]]));
+  }
+  try { store.save({ coins: list, records }); return true; } catch (e) { console.error('Could not save: ' + e.message); return false; }
+}
+setInterval(save, 30000);
+for (const signal of ['SIGTERM', 'SIGINT']) process.on(signal, () => { save(); process.exit(0); });
+
+/* ---------- live stream ---------- */
+const event = (name, data) => `event: ${name}\ndata: ${JSON.stringify(data)}\n\n`;
+function send(res, text) {
+  if (res.writableLength > 4e6) { res.destroy(); return; }   // too slow to keep up: it will reconnect and start fresh
+  res.write(text);
+}
+const counts = (coin) => ({ now: Date.now(), total: coin.sim.agents.size, viewers: coin.viewers.size, chain: coin.status });
+const viewerCount = () => Array.from(coins.values()).reduce((n, c) => n + c.viewers.size, 0);
+
+setInterval(() => {
+  const now = Date.now();
+  for (const coin of coins.values()) {
+    coin.sim.tick(now);
+    const changes = coin.sim.takeChanges();
+    if (!changes || !coin.viewers.size) continue;
+    const text = event('changes', Object.assign({ now, total: coin.sim.agents.size, viewers: coin.viewers.size }, changes));
+    for (const res of coin.viewers) send(res, text);
+  }
+}, TICK_MS);
+setInterval(() => {
+  for (const coin of coins.values()) if (coin.viewers.size) { const text = event('clock', counts(coin)); for (const res of coin.viewers) send(res, text); }
+}, 5000);
+
+/* ---------- web server ---------- */
 const PUBLIC = path.join(__dirname, 'public');
-const THREE_DIR = path.dirname(require.resolve('three'));   // .../node_modules/three/build
+const THREE_DIR = path.dirname(require.resolve('three'));
+const html = (f) => [path.join(PUBLIC, f), 'text/html'];
 const FILES = {
-  '/': [path.join(PUBLIC, 'index.html'), 'text/html'],
+  '/': html('home.html'), '/admin': html('admin.html'), '/world': html('world.html'),
   '/app.js': [path.join(PUBLIC, 'app.js'), 'text/javascript'],
   '/scene.js': [path.join(PUBLIC, 'scene.js'), 'text/javascript'],
+  '/home.js': [path.join(PUBLIC, 'home.js'), 'text/javascript'],
+  '/admin.js': [path.join(PUBLIC, 'admin.js'), 'text/javascript'],
   '/style.css': [path.join(PUBLIC, 'style.css'), 'text/css'],
   '/vendor/three.module.js': [path.join(THREE_DIR, 'three.module.js'), 'text/javascript'],
   '/vendor/three.core.js': [path.join(THREE_DIR, 'three.core.js'), 'text/javascript'],
@@ -45,72 +148,102 @@ function load(route) {
   return f;
 }
 
-const sim = createSim({ maxAgents: MAX_AGENTS });
-let holderStatus = null, token = null;   // token mode only
-if (TOKEN_CA) {
-  // A typo here must stop the start, not quietly fall back to simulated holders.
-  if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(TOKEN_CA)) throw new Error('TOKEN_CA is not a Solana address');
-  toUnits(MIN_HOLD, 0);
-  const { url, cluster } = rpcFor(process.env);
-  token = { ca: TOKEN_CA, cluster };
-  holderStatus = { holders: null, error: null };
-  chainHolders({ url, cluster, mint: TOKEN_CA, minHold: MIN_HOLD, exclude: EXCLUDE_WALLETS, everyMs: HOLDER_POLL_SECONDS * 1000, limit: MAX_AGENTS },
-    (list) => sim.sync(list),
-    (status) => {
-      if (status.error && status.error !== holderStatus.error) console.error('Holder read failed: ' + status.error);
-      if (!status.error && status.holders !== holderStatus.holders) console.log(`${status.holders} holders`);
-      holderStatus = Object.assign({}, holderStatus, status);
-    });
-} else {
-  demoHolders({ count: DEMO_HOLDERS, everyMs: DEMO_CHURN_SECONDS * 1000 }, (list) => sim.sync(list));
-}
-const worldJson = JSON.stringify(Object.assign(sim.worldInfo(), { name: SITE_NAME, demo: !token, token }));
-const worldGz = zlib.gzipSync(worldJson);
-
-const viewers = new Set();
-const event = (name, data) => `event: ${name}\ndata: ${JSON.stringify(data)}\n\n`;
-function send(res, text) {
-  if (res.writableLength > 4e6) { res.destroy(); return; }   // too slow to keep up: it will reconnect and start fresh
-  res.write(text);
-}
-function broadcast(text) { for (const res of viewers) send(res, text); }
-
-setInterval(() => {
-  const now = Date.now();
-  sim.tick(now);
-  const changes = sim.takeChanges();
-  if (changes && viewers.size) broadcast(event('changes', Object.assign({ now, total: sim.agents.size, viewers: viewers.size }, changes)));
-}, TICK_MS);
-const counts = () => ({ now: Date.now(), total: sim.agents.size, viewers: viewers.size, chain: holderStatus });
-setInterval(() => broadcast(event('clock', counts())), 5000);
-
 function reply(req, res, status, type, body, gz) {
   const zip = gz && /\bgzip\b/.test(req.headers['accept-encoding'] || '');
   res.writeHead(status, Object.assign({ 'Content-Type': type, 'Cache-Control': 'no-cache' }, zip ? { 'Content-Encoding': 'gzip', Vary: 'Accept-Encoding' } : {}));
   res.end(req.method === 'HEAD' ? undefined : zip ? gz : body);
+}
+function json(req, res, status, data) {
+  const body = JSON.stringify(data);
+  reply(req, res, status, 'application/json; charset=utf-8', body, body.length > 1400 ? zlib.gzipSync(body) : null);
+}
+
+const coinSummary = ([ca, c]) => ({ ca, name: c.config.name, symbol: c.config.symbol, demo: ca === 'demo', holders: c.status.holders, agents: c.sim.agents.size, error: c.status.error });
+const worldFor = (ca, coin) => Object.assign({}, worldInfo, {
+  site: SITE_NAME, name: coin.config.name, symbol: coin.config.symbol, demo: ca === 'demo',
+  token: ca === 'demo' ? null : { ca, cluster: env.CLUSTER === 'mainnet' ? 'mainnet' : 'devnet' }
+});
+
+/* ---------- admin ---------- */
+let failures = 0;
+setInterval(() => { failures = 0; }, 60000);
+function isAdmin(req) {
+  const got = crypto.createHash('sha256').update(String(req.headers['x-admin-token'] || '')).digest();
+  return crypto.timingSafeEqual(got, crypto.createHash('sha256').update(ADMIN_TOKEN).digest());
+}
+function readBody(req) {
+  return new Promise((resolve, reject) => {
+    let text = '';
+    req.on('data', (d) => { text += d; if (text.length > 4096) { reject(new Error('Too much data')); req.destroy(); } });
+    req.on('end', () => { try { resolve(JSON.parse(text)); } catch (e) { reject(new Error('Not valid JSON')); } });
+    req.on('error', reject);
+  });
+}
+async function addCoin(body) {
+  const ca = clean(body.ca, 60);
+  if (!CA_RE.test(ca)) throw new Error('That is not a Solana contract address.');
+  const known = coins.get(ca);
+  const config = {
+    ca,
+    name: clean(body.name, 40) || (known && known.config.name) || ca.slice(0, 4) + '...' + ca.slice(-4),
+    symbol: clean(body.symbol, 12) || (known && known.config.symbol) || 'COIN',
+    minHold: clean(body.minHold, 30) || (known && known.config.minHold) || '0',
+    addedAt: (known && known.config.addedAt) || Date.now()
+  };
+  toUnits(config.minHold, 0);
+  const { url, cluster } = rpcFor(env);
+  await readMint(url, ca, cluster);   // refuse anything that is not a coin on this network
+  if (!coins.has(ca) && Array.from(coins.keys()).filter((k) => k !== 'demo').length >= MAX_COINS) throw new Error(`The limit is ${MAX_COINS} coins.`);
+  start(config);
+  demoIfEmpty();
+}
+
+async function admin(req, res, route) {
+  if (!ADMIN_TOKEN) return json(req, res, 503, { error: 'Set ADMIN_TOKEN on the server to use the admin page.' });
+  if (failures >= 20) return json(req, res, 429, { error: 'Too many wrong passwords. Wait a minute.' });
+  if (!isAdmin(req)) { failures++; return json(req, res, 401, { error: 'Wrong admin password.' }); }
+  try {
+    if (route === '/api/admin/coins' && req.method === 'POST') await addCoin(await readBody(req));
+    else if (route.startsWith('/api/admin/coins/') && req.method === 'DELETE') {
+      const ca = route.slice('/api/admin/coins/'.length);
+      if (ca === 'demo' || !coins.has(ca)) return json(req, res, 404, { error: 'No such coin.' });
+      if (ca === envCa) return json(req, res, 409, { error: 'This coin comes from TOKEN_CA. Remove that variable on the server first.' });
+      drop(ca); delete saved.records[ca]; demoIfEmpty();
+    } else if (!(route === '/api/admin/coins' && req.method === 'GET')) return json(req, res, 404, { error: 'Not found' });
+    const stored = req.method === 'GET' ? true : save();
+    return json(req, res, 200, { coins: Array.from(coins, coinSummary), temporary: TEMPORARY, stored });
+  } catch (e) { return json(req, res, 400, { error: e.message }); }
 }
 
 const server = http.createServer((req, res) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Referrer-Policy', 'no-referrer');
-  if (req.method !== 'GET' && req.method !== 'HEAD') return reply(req, res, 405, 'text/plain', 'Method not allowed');
   const route = req.url.split('?')[0];
-  if (route === '/healthz') return reply(req, res, 200, 'application/json', JSON.stringify({ ok: true, agents: sim.agents.size, viewers: viewers.size }));
-  if (route === '/api/world') return reply(req, res, 200, 'application/json; charset=utf-8', worldJson, worldGz);
-  if (route === '/api/stream') {
-    if (viewers.size >= MAX_VIEWERS) return reply(req, res, 503, 'text/plain', 'The world is full, try again shortly');
+  if (route.startsWith('/api/admin/')) return admin(req, res, route);
+  if (req.method !== 'GET' && req.method !== 'HEAD') return reply(req, res, 405, 'text/plain', 'Method not allowed');
+  if (route === '/healthz') return json(req, res, 200, { ok: true, coins: coins.size, viewers: viewerCount() });
+  if (route === '/api/coins') return json(req, res, 200, { site: SITE_NAME, coins: Array.from(coins, coinSummary) });
+
+  const api = route.match(/^\/api\/coins\/([A-Za-z0-9]{4,44})\/(world|stream|leaderboard)$/);
+  if (api) {
+    const coin = coins.get(api[1]);
+    if (!coin) return json(req, res, 404, { error: 'No world for that coin.' });
+    if (api[2] === 'world') return json(req, res, 200, worldFor(api[1], coin));
+    if (api[2] === 'leaderboard') return json(req, res, 200, coin.leaderboard());
+    if (viewerCount() >= MAX_VIEWERS) return reply(req, res, 503, 'text/plain', 'The world is full, try again shortly');
     res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
-    viewers.add(res);
-    req.on('close', () => viewers.delete(res));
-    send(res, event('snapshot', Object.assign(counts(), { agents: sim.snapshot() })));
+    coin.viewers.add(res);
+    req.on('close', () => coin.viewers.delete(res));
+    send(res, event('snapshot', Object.assign(counts(coin), { agents: coin.sim.snapshot() })));
     return;
   }
-  if (Object.hasOwn(FILES, route)) {
-    const f = load(route);
+
+  const file = /^\/c\/[A-Za-z0-9]{4,44}$/.test(route) ? '/world' : route;
+  if (Object.hasOwn(FILES, file)) {
+    const f = load(file);
     return reply(req, res, 200, f.type, f.body, f.gz);
   }
   reply(req, res, 404, 'text/plain', 'Not found');
 });
-server.listen(PORT, HOST, () => console.log(`${SITE_NAME} on port ${PORT}: ${token ? `holders of ${token.ca} on ${token.cluster}` : `${DEMO_HOLDERS} simulated holders`} (max ${MAX_AGENTS} agents)`));
-process.on('SIGTERM', () => process.exit(0));
+server.listen(PORT, HOST, () => console.log(`${SITE_NAME} on port ${PORT}: ${coins.has('demo') ? 'demo world' : coins.size + ' coin(s)'}, data in ${DATA_DIR}${TEMPORARY ? ' (NO VOLUME: lost on redeploy)' : ''}`));

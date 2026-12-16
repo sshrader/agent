@@ -142,6 +142,7 @@ export function createScene(canvas, world, maxAgents = 5000) {
     armR: [new THREE.BoxGeometry(0.11, 0.38, 0.13), mat(0xffffff)],
     tool: [new THREE.BoxGeometry(0.08, 0.08, 0.5), mat(0xffd479)],
     crate: [new THREE.BoxGeometry(0.42, 0.32, 0.32), mat(0xb8834a)],
+    crown: [new THREE.CylinderGeometry(0.2, 0.15, 0.17, 5, 1, true), new THREE.MeshBasicMaterial({ color: 0xffcf4a, side: THREE.DoubleSide })],
     beam: [new THREE.CylinderGeometry(0.45, 0.45, 5, 10, 1, true), new THREE.MeshBasicMaterial({ color: 0x9ffbe0, transparent: true, opacity: 0.35, depthWrite: false, side: THREE.DoubleSide })]
   };
   // Legs and arms swing from their top end.
@@ -188,6 +189,7 @@ export function createScene(canvas, world, maxAgents = 5000) {
       put('head', i, 0, 0.99, lean * 0.3);
       put('visor', i, 0, 1.0, 0.18 + lean * 0.3);
       put('antenna', i, 0, 1.25, lean * 0.3);
+      if (a.rank && a.rank <= 10) put('crown', i, 0, 1.22, lean * 0.3); else meshes.crown.setMatrixAt(i, zero);   // the ten biggest holders
       put('legL', i, -0.12, 0.31, 0, swing);
       put('legR', i, 0.12, 0.31, 0, -swing);
       put('armL', i, -0.3, 0.78, lean * 0.3, armL);

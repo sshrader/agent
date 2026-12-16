@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en" class="page">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Admin</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<main>
+  <a href="/">All coins</a>
+  <h1>Admin</h1>
+  <form id="login">
+    <label>Admin password (the ADMIN_TOKEN variable)<input id="token" type="password" autocomplete="current-password" required></label>
+    <button>Sign in</button>
+  </form>
+  <p id="msg" role="status"></p>
+  <div id="tools" hidden>
+    <p id="temp" class="warn" hidden>No Railway volume is attached, so coins and leaderboards are lost on the next redeploy.</p>
+    <form id="add">
+      <label>Contract address (CA)<input id="ca" required autocomplete="off" spellcheck="false"></label>
+      <label>Name<input id="name" maxlength="40"></label>
+      <label>Ticker<input id="symbol" maxlength="12"></label>
+      <label>Minimum tokens held for an agent (blank = any amount)<input id="minHold" inputmode="decimal"></label>
+      <button>Add or update coin</button>
+    </form>
+    <ul id="coins"></ul>
+  </div>
+</main>
+<script type="module" src="/admin.js"></script>
+</body>
+</html>

@@ -3,7 +3,15 @@ import { createScene } from './scene.js';
 
 const $ = (id) => document.getElementById(id);
 const agents = new Map();   // id -> agent
-let offset = null, scene, world, followId = null, hoverAt = null;
+let offset = null, scene, world, followId = null, hoverAt = null, tab = 'holders';
+const ca = location.pathname.split('/')[2];
+const api = (what) => `/api/coins/${ca}/${what}`;
+const amount = (n) => n.toLocaleString(undefined, { notation: n >= 100000 ? 'compact' : 'standard', maximumFractionDigits: 2 });
+const percent = (p) => (p > 0 && p < 0.01 ? '<0.01%' : p.toFixed(2) + '%');
+const heldFor = (since) => {
+  const m = Math.max(0, Math.floor((serverNow() - since) / 60000));
+  return m >= 1440 ? `${Math.floor(m / 1440)}d ${Math.floor(m / 60) % 24}h` : m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : m + 'm';
+};
 
 const serverNow = () => Date.now() + (offset || 0);
 function syncClock(now) {
@@ -86,6 +94,37 @@ $('random').addEventListener('click', () => { const all = Array.from(agents.valu
 $('overview').addEventListener('click', () => { say(''); followAgent(null); scene.overview(); });
 $('feedToggle').addEventListener('click', () => { const min = $('activity').classList.toggle('min'); $('feedToggle').setAttribute('aria-expanded', String(!min)); });
 
+/* ---------- leaderboards ---------- */
+const NOTES = { holders: 'Biggest balances.', longest: 'Time holding, counted from when this site first saw the wallet.', workers: 'Crates delivered to the Market.' };
+async function drawBoard() {
+  if ($('board').hidden || document.hidden) return;
+  const shown = tab;
+  let data;
+  try { const r = await fetch(api('leaderboard')); if (!r.ok) return; data = await r.json(); } catch (e) { return; }
+  if (shown !== tab) return;
+  $('boardNote').textContent = NOTES[tab];
+  $('rows').replaceChildren(...data[tab].map((row) => {
+    const li = document.createElement('li'), b = document.createElement('button'), name = document.createElement('span'), value = document.createElement('span');
+    name.textContent = row.n || row.w.slice(0, 4) + '...' + row.w.slice(-4);
+    value.textContent = tab === 'holders' ? `${amount(row.bal)} (${percent(row.pct)})` : tab === 'longest' ? heldFor(row.since) : String(row.crates);
+    b.type = 'button'; b.title = row.w; b.append(name, value);
+    b.addEventListener('click', () => findAgent(row.w));
+    li.append(b);
+    return li;
+  }));
+}
+$('boardToggle').addEventListener('click', () => {
+  $('board').hidden = !$('board').hidden;
+  $('boardToggle').setAttribute('aria-expanded', String(!$('board').hidden));
+  drawBoard();
+});
+for (const b of document.querySelectorAll('[data-tab]')) b.addEventListener('click', () => {
+  tab = b.dataset.tab;
+  for (const other of document.querySelectorAll('[data-tab]')) other.setAttribute('aria-pressed', String(other === b));
+  drawBoard();
+});
+setInterval(drawBoard, 10000);
+
 /* ---------- labels and picking ---------- */
 const pool = [];
 let used = 0;
@@ -137,7 +176,7 @@ function drawLabels() {
 
 /* ---------- start ---------- */
 function connect() {
-  const stream = new EventSource('/api/stream');
+  const stream = new EventSource(api('stream'));
   const on = (name, fn) => stream.addEventListener(name, (e) => fn(JSON.parse(e.data)));
   on('snapshot', (d) => {
     syncClock(d.now); setCounts(d);
@@ -150,6 +189,7 @@ function connect() {
     syncClock(d.now); setCounts(d);
     d.up.forEach(upsert);
     d.gone.forEach((id) => agents.delete(id));
+    for (const [id, bal, pct, rank] of d.hold || []) { const a = agents.get(id); if (a) Object.assign(a, { bal, pct, rank }); }
     if (followId !== null && !agents.has(followId)) { followAgent(null); say('That agent powered down because its holder left.'); }
     addFeed(d.feed);
   });
@@ -161,8 +201,10 @@ function connect() {
 }
 
 async function start() {
-  world = await (await fetch('/api/world')).json();
-  document.title = world.name; $('title').textContent = world.name; $('demo').hidden = !world.demo;
+  const res = await fetch(api('world'));
+  if (res.status === 404) { $('conn').textContent = 'No world for this coin'; return; }
+  world = await res.json();
+  document.title = `${world.name} | ${world.site}`; $('title').textContent = world.name; $('demo').hidden = !world.demo;
   if (world.token) {
     $('ca').textContent = world.token.ca + (world.token.cluster === 'devnet' ? ' (devnet)' : '');
     $('coin').hidden = false;
@@ -199,6 +241,7 @@ async function start() {
       $('cName').textContent = me.n;
       $('cAct').textContent = activity(me);
       $('cAddr').textContent = me.w;
+      $('cHold').textContent = me.rank ? `Holds ${amount(me.bal)} ${world.symbol} (${percent(me.pct)} of supply), #${me.rank} holder` : '';
       $('cDone').textContent = 'Crates delivered: ' + me.done;
     }
   }

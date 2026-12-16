@@ -2,7 +2,7 @@
 
 A Solana launchpad idea: every holder of a coin gets an AI-styled agent that lives in a shared 3D world, walks around and works.
 
-Set `TOKEN_CA` to show a real coin's holders; without it the holders are **simulated**. No coin is minted here. Agents follow scripted
+Add a coin's contract address to show its real holders; with no coins, a demo with **simulated** holders is shown. No coin is minted here. Agents follow scripted
 routines (walk, work, deliver); no AI model is involved yet.
 
 ## Run
@@ -13,40 +13,53 @@ routines (walk, work, deliver); no AI model is involved yet.
 
 Needs Node 20 or newer.
 
+## Pages
+
+| Address | What it shows |
+|---|---|
+| `/` | Every coin |
+| `/c/<CA>` | That coin's world, agent search and leaderboards |
+| `/admin` | Add, update or remove coins (password: `ADMIN_TOKEN`) |
+
+A made-up demo world at `/c/demo` is shown only while there are no real coins.
+
 ## How it works
 
-- The server owns the world. It picks each agent's next job and route, and streams changes to every browser (`/api/stream`), so everyone sees the same thing.
-- A browser only plays the plans back on the server's clock. Nothing is sent while an agent carries on with its plan.
-- A wallet address always produces the same agent name, colour and favourite place.
-- "Find your agent" takes a wallet address or an agent name. The page address then links straight to that agent.
+- Each coin has its own world, run by the server. Changes are streamed to every viewer, so everyone sees the same thing.
+- A browser plays each agent's route and job back on the server's clock.
+- A wallet always produces the same agent name, colour and favourite place.
+- The ten biggest holders wear a crown.
+- Leaderboards: biggest balances, longest holding and most crates delivered. "Longest" counts from when this site first saw the wallet, not from its first buy. A wallet gone for over 10 minutes starts again.
 
 | File | What it does |
 |---|---|
-| `server.js` | Web server and live stream |
-| `world/map.js` | The island, the places and walking routes |
-| `world/sim.js` | Agents: spawning, jobs, removal |
-| `world/holders.js` | Simulated holders |
-| `world/chain-holders.js` | Real holders of `TOKEN_CA`, read from Solana |
-| `public/scene.js` | 3D drawing |
-| `public/app.js` | Live connection, search, follow, labels |
+| `server.js` | Web server, coin list, admin and live streams |
+| `world/coin.js` | One coin's holders and leaderboards |
+| `world/sim.js`, `world/map.js` | Agents, the island and walking routes |
+| `world/chain-holders.js` | Real holders, read from Solana |
+| `world/holders.js` | Simulated holders for the demo |
+| `world/store.js` | Saving to disk |
+| `public/` | The pages |
 
 ## Deploy on Railway
 
 1. New Project, then Deploy from GitHub repo, then pick this repo. `railway.json` sets the start command and health check.
 2. Under Settings > Networking, press **Generate Domain**.
+3. **Attach a volume mounted at `/data`**, or coins and leaderboards are lost on every redeploy.
+4. Set `ADMIN_TOKEN` (long and random), `CLUSTER` and `RPC_URL`, then add coins at `/admin`.
 
-Run one instance only: the world lives in that process's memory, and a restart starts it again.
+Run one instance only: the worlds live in that process's memory.
 
 ## Real holders
 
 | Variable | Meaning |
 |---|---|
-| `TOKEN_CA` | The coin's contract address |
-| `CLUSTER` | `mainnet` uses `RPC_URL`; anything else reads devnet |
+| `ADMIN_TOKEN` | Password for `/admin` |
+| `CLUSTER` | `mainnet` uses `RPC_URL`; anything else reads devnet. Applies to every coin |
 | `RPC_URL` | Private mainnet RPC (kept on the server) |
 | `DEVNET_RPC_URL` | Optional devnet RPC |
-| `MIN_HOLD` | Tokens a wallet needs for an agent (default: any amount) |
-| `HOLDER_POLL_SECONDS` | How often holders are read (default 30, lowest 10) |
+| `TOKEN_CA` | Optional: a coin that is always listed (`TOKEN_NAME`, `TOKEN_SYMBOL`, `MIN_HOLD` go with it) |
+| `HOLDER_POLL_SECONDS` | How often each coin's holders are read (default 30, lowest 10). More coins means more RPC calls |
 | `EXCLUDE_WALLETS` | Comma-separated wallets that get no agent |
 
 Program-owned addresses (LaunchLab and Raydium pool vaults) get no agent; so neither do smart-contract wallets. A failed read keeps the last list.
@@ -55,13 +68,16 @@ Program-owned addresses (LaunchLab and Raydium pool vaults) get no agent; so nei
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `SITE_NAME` | Agent World | Title on the page |
+| `SITE_NAME` | Agent World | Site title |
+| `MAX_COINS` | 20 | Most coins |
+| `DATA_DIR` | the volume, `/data` or `./data` | Where data is saved |
 | `DEMO_HOLDERS` | 150 | Simulated holders (try 1000 to see a crowd) |
 | `DEMO_CHURN_SECONDS` | 4 | How often a simulated holder joins or leaves |
-| `MAX_AGENTS` | 2000 | Most agents in the world (up to 5000) |
+| `MAX_AGENTS` | 2000 | Most agents per coin (up to 5000) |
 | `MAX_VIEWERS` | 500 | Most browsers connected at once |
 
 ## Next steps
 
 1. **Launch:** create the coin on Raydium LaunchLab (TechPad's `src/launch.js` has the code), then point the holder reader at that mint.
-2. **Many coins:** one world (or district) per launched coin.
+2. **Claiming and share cards:** a holder signs a message to claim and rename their agent.
+3. **Call it:** a button that prepares a callout for the holder to post, and a callers leaderboard.

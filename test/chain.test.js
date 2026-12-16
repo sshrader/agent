@@ -35,7 +35,7 @@ const once = (opts) => new Promise((resolve) => {
 test('holders are added up, ranked, and pool vaults and dust are left out', () => {
   const a = wallet(), b = wallet(), dust = wallet(), empty = wallet(), banned = wallet();
   const list = rankHolders([[a, 50n], [b, 70n], [a, 40n], [dust, 5n], [empty, 0n], [vault, 999n], [banned, 500n]], { minUnits: 10n, exclude: new Set([banned]) });
-  assert.deepStrictEqual(list, [a, b]);
+  assert.deepStrictEqual(list, [{ w: a, units: 90n }, { w: b, units: 70n }]);
 });
 
 test('minimum holding uses the coin decimals', () => {
@@ -55,7 +55,7 @@ test('reads holders from the RPC', async () => {
   const rpc = await fakeRpc((method) => (method === 'getAccountInfo' ? mintInfo : { result: [account(a, 5_000000), account(vault, 9_000000), account(b, 7_000000)] }));
   const { list, status } = await once({ url: rpc.url });
   rpc.close();
-  assert.deepStrictEqual(list, [b, a]);
+  assert.deepStrictEqual(list.map((h) => h.w), [b, a]);
   assert.strictEqual(status.holders, 2);
 });
 
@@ -64,7 +64,7 @@ test('falls back to the paged call when the first is refused', async () => {
   const rpc = await fakeRpc((method) => (method === 'getAccountInfo' ? mintInfo : method === 'getProgramAccounts' ? { error: { message: 'too many accounts' } } : { result: { token_accounts: [{ owner: a, amount: 12 }] } }));
   const { list } = await once({ url: rpc.url });
   rpc.close();
-  assert.deepStrictEqual(list, [a]);
+  assert.deepStrictEqual(list.map((h) => h.w), [a]);
 });
 
 test('a failed read removes nobody and never shows the RPC key', async () => {

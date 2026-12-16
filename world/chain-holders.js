@@ -58,7 +58,7 @@ function rankHolders(accounts, { minUnits = 1n, exclude = new Set() } = {}) {
   return Array.from(sums)
     .filter(([w, v]) => v >= minUnits && !exclude.has(w) && PublicKey.isOnCurve(new PublicKey(w).toBytes()))
     .sort((a, b) => (b[1] > a[1] ? 1 : b[1] < a[1] ? -1 : 0))
-    .map(([w]) => w);
+    .map(([w, units]) => ({ w, units }));
 }
 
 // Turns "1.5" tokens into base units without rounding trouble.
@@ -74,24 +74,25 @@ async function readMint(url, mint, cluster) {
   if (!info.value) throw new Error(`That CA does not exist on ${cluster}. Check TOKEN_CA and CLUSTER.`);
   const parsed = info.value.data && info.value.data.parsed;
   if (!TOKEN_PROGRAMS.includes(info.value.owner) || !parsed || parsed.type !== 'mint') throw new Error('TOKEN_CA is not a token mint');
-  return { program: info.value.owner, decimals: parsed.info.decimals };
+  return { program: info.value.owner, decimals: parsed.info.decimals, supply: BigInt(parsed.info.supply || 0) };
 }
 
 // Polls the chain. A failed read keeps the last good list, so an RPC hiccup never removes anyone.
-function chainHolders({ url, cluster, mint, minHold, exclude, everyMs, limit }, onHolders, onStatus) {
+function chainHolders({ url, cluster, mint, minHold, exclude, everyMs }, onHolders, onStatus) {
   let info = null, timer = null, stopped = false, failed = false;
   async function read() {
     try {
-      info = info || await readMint(url, mint, cluster);
+      info = await readMint(url, mint, cluster);   // read each time: the supply can change
       const holders = rankHolders(await tokenAccounts(url, mint, info.program), { minUnits: toUnits(minHold, info.decimals), exclude });
-      onHolders(holders.slice(0, limit));
+      if (stopped) return;
+      onHolders(holders, info);
       onStatus({ holders: holders.length, error: null });
       failed = false;
-    } catch (e) { failed = true; onStatus({ error: e.message }); }
+    } catch (e) { if (stopped) return; failed = true; onStatus({ error: e.message }); }
     if (!stopped) timer = setTimeout(read, failed ? Math.min(everyMs, 10000) : everyMs);   // try again sooner after a failure
   }
   read();
   return () => { stopped = true; clearTimeout(timer); };
 }
 
-module.exports = { chainHolders, rankHolders, rpcFor, toUnits };
+module.exports = { chainHolders, rankHolders, readMint, rpcFor, toUnits };
