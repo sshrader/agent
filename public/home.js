@@ -15,9 +15,10 @@ function card(c) {
   stats.append(stat(c.holders === null ? '...' : c.holders.toLocaleString(), 'holders'), stat(c.agents.toLocaleString(), 'workers'));
   const go = el('a', 'Enter realm', 'gold');
   go.href = '/c/' + c.ca;
-  li.append(badge, el('h3', c.name), el('div', ticker(c.symbol), 'ticker'), stats);
-  if (c.market) li.append(el('div', 'Market cap ' + marketCap(c.market), 'ticker'));
-  if (c.cluster === 'devnet') li.append(el('div', 'Devnet test coin', 'tag'));
+  if (c.market) stats.append(stat(marketCap(c.market), 'market cap'));
+  const sub = el('div', ticker(c.symbol), 'ticker');
+  if (c.cluster === 'devnet') sub.append(' ', el('span', 'Devnet test coin', 'tag'));
+  li.append(badge, el('h3', c.name), sub, stats);
   if (c.error && c.holders === null) li.append(el('div', 'Holders cannot be read right now.'));
   if (c.demo) li.append(el('div', 'Practice realm with simulated holders'));
   else {
