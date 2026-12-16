@@ -222,6 +222,11 @@ async function start() {
   canvas.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') hoverAt = [e.clientX, e.clientY]; });
   canvas.addEventListener('pointerleave', () => { hoverAt = null; });
   connect();
+  // While the splash is up the camera circles the island.
+  const circle = (on) => { scene.controls.autoRotate = on && !matchMedia('(prefers-reduced-motion: reduce)').matches; scene.controls.autoRotateSpeed = 0.8; };
+  circle(!!document.getElementById('intro'));
+  addEventListener('intro:opened', () => circle(true));
+  addEventListener('intro:closed', () => circle(false));
 
   const list = [];
   let lastText = 0;

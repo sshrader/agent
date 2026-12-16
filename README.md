@@ -21,6 +21,8 @@ Needs Node 20 or newer.
 | `/c/<CA>` | That coin's world, agent search and leaderboards |
 | `/admin` | Add, update or remove coins (password: `ADMIN_TOKEN`) |
 
+An intro splash with an original theme tune plays once per browser session. Browsers only allow sound after a tap.
+
 A made-up demo world at `/c/demo` is shown only while there are no real coins.
 
 ## How it works

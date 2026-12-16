@@ -133,6 +133,9 @@ const FILES = {
   '/home.js': [path.join(PUBLIC, 'home.js'), 'text/javascript'],
   '/admin.js': [path.join(PUBLIC, 'admin.js'), 'text/javascript'],
   '/style.css': [path.join(PUBLIC, 'style.css'), 'text/css'],
+  '/intro.css': [path.join(PUBLIC, 'intro.css'), 'text/css'],
+  '/intro.js': [path.join(PUBLIC, 'intro.js'), 'text/javascript'],
+  '/music.js': [path.join(PUBLIC, 'music.js'), 'text/javascript'],
   '/vendor/three.module.js': [path.join(THREE_DIR, 'three.module.js'), 'text/javascript'],
   '/vendor/three.core.js': [path.join(THREE_DIR, 'three.core.js'), 'text/javascript'],
   '/vendor/OrbitControls.js': [path.join(THREE_DIR, '..', 'examples', 'jsm', 'controls', 'OrbitControls.js'), 'text/javascript']

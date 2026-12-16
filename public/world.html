@@ -6,6 +6,7 @@
 <title>Agent World</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path d='M8 1l6 7-6 7-6-7z' fill='%236fe3c1'/></svg>">
 <link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/intro.css">
 <script type="importmap">{"imports":{"three":"/vendor/three.module.js","three/controls":"/vendor/OrbitControls.js"}}</script>
 </head>
 <body>
@@ -13,7 +14,7 @@
 <div id="labels" aria-hidden="true"></div>
 
 <header class="panel" id="top">
-  <a href="/">All coins</a>
+  <a href="/">All coins</a> · <button type="button" id="replay">Intro</button>
   <h1 id="title">Agent World</h1>
   <p>Every holder gets an agent. <span id="demo" hidden>Demo mode: these holders are simulated.</span></p>
   <p id="coin" hidden>Holders of <code id="ca"></code></p>
@@ -57,5 +58,6 @@
 </section>
 
 <script type="module" src="/app.js"></script>
+<script type="module" src="/intro.js"></script>
 </body>
 </html>
