@@ -28,7 +28,8 @@ async function show() {
   const kit = await loadKit();
   window.LAUNCH_DEVNET_PROXY = info.devnetProxy;
   const base = { cluster: info.cluster, wallet, user };
-  rows.replaceChildren();
+  // Which wallet these figures are for: switching accounts in a wallet does not always switch the page.
+  rows.replaceChildren(el('li', `Wallet ${user.slice(0, 4)}...${user.slice(-4)}`));
   // A reading that fails shows as unknown rather than as zero.
   const read = async (p) => { try { return await p; } catch (e) { console.error(e); return null; } };
   const amount = (n) => (n === null ? 'could not be read, try again' : n.toFixed(6) + ' SOL');

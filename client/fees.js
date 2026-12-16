@@ -18,7 +18,8 @@ const vaultBalance = async (conn, vault) => {
 // Read both and report each one that holds money, so a fee is never missed because the other address was checked first.
 async function heldIn(conn, pair) {
   const out = [];
-  for (const [key, upgraded] of [[pair.sdk, false], [pair.upgraded, true]]) out.push({ key, upgraded, sol: await vaultBalance(conn, key).catch(() => 0) });
+  // A vault that does not exist holds nothing. A read that fails is an error, never shown as zero.
+  for (const [key, upgraded] of [[pair.sdk, false], [pair.upgraded, true]]) out.push({ key, upgraded, sol: await vaultBalance(conn, key) });
   return out;
 }
 const total = (held) => held.reduce((a, v) => a + v.sol, 0);
