@@ -233,7 +233,7 @@ function connect() {
     d.up.forEach(upsert);
     d.gone.forEach((id) => agents.delete(id));
     for (const [id, bal, pct, rank] of d.hold || []) { const a = agents.get(id); if (a) Object.assign(a, { bal, pct, rank }); }
-    if (followId !== null && !agents.has(followId)) { followAgent(null); say('That agent powered down because its holder left.'); }
+    if (followId !== null && !agents.has(followId)) { followAgent(null); say('That agent left the realm because its holder sold.'); }
     addFeed(d.feed);
     const age = summary && summary.age + summary.built;
     setSummary(d.summary);

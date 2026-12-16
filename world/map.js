@@ -3,26 +3,26 @@
 const { mulberry } = require('./random');
 const { KINDS, WANTED, ROAD_RINGS } = require('./plots');
 
-const SIZE = 96, HALF = SIZE / 2;
+const SIZE = 144, HALF = SIZE / 2;
 const WATER = 0, GRASS = 1, SAND = 2, ROAD = 3, PLAZA = 4, SOIL = 5, ROCK = 6, WOOD = 7;
 
 // x, z: centre of the work area. r: its radius. building: where the structure stands (agents walk around it).
 const STATIONS = [
-  { id: 'mine', name: 'Crystal Mine', x: -24, z: -20, r: 6, ground: ROCK, building: { x: -29, z: -26, w: 7, d: 5 }, anim: 'swing',
+  { id: 'mine', name: 'Crystal Mine', x: -35, z: -29, r: 7, ground: ROCK, building: { x: -41, z: -36, w: 7, d: 5 }, anim: 'swing',
     acts: ['Mining ore', 'Cracking crystals', 'Surveying a vein'], load: 'Hauling ore' },
-  { id: 'forest', name: 'Pine Forest', x: -30, z: 6, r: 7, ground: GRASS, building: { x: -36, z: 2, w: 5, d: 4 }, anim: 'swing',
+  { id: 'forest', name: 'Pine Forest', x: -44, z: 9, r: 9, ground: GRASS, building: { x: -52, z: 4, w: 5, d: 4 }, anim: 'swing',
     acts: ['Chopping wood', 'Planting saplings', 'Scouting the trees'], load: 'Hauling logs' },
-  { id: 'farm', name: 'Farm', x: -14, z: 24, r: 7, ground: SOIL, building: { x: -22, z: 29, w: 6, d: 5 }, anim: 'dig',
+  { id: 'farm', name: 'Farm', x: -20, z: 35, r: 9, ground: SOIL, building: { x: -30, z: 41, w: 6, d: 5 }, anim: 'dig',
     acts: ['Watering crops', 'Harvesting', 'Sowing seeds'], load: 'Hauling crops' },
-  { id: 'dock', name: 'Fishing Dock', x: 8, z: 39, r: 4, ground: WOOD, building: { x: 15, z: 34, w: 5, d: 4 }, anim: 'cast',
+  { id: 'dock', name: 'Fishing Dock', x: 10, z: 60, r: 5, ground: WOOD, building: { x: 18, z: 54, w: 5, d: 4 }, anim: 'cast',
     acts: ['Fishing', 'Mending nets', 'Watching the tide'], load: 'Hauling the catch' },
-  { id: 'market', name: 'Market', x: 24, z: 16, r: 6, ground: PLAZA, building: { x: 30, z: 20, w: 7, d: 4 }, anim: 'talk',
+  { id: 'market', name: 'Market', x: 35, z: 23, r: 8, ground: PLAZA, building: { x: 43, z: 28, w: 7, d: 4 }, anim: 'talk',
     acts: ['Haggling', 'Checking prices', 'Running a stall'] },
-  { id: 'lab', name: 'Research Lab', x: 28, z: -10, r: 6, ground: PLAZA, building: { x: 34, z: -13, w: 6, d: 7 }, anim: 'type',
-    acts: ['Running experiments', 'Training a model', 'Reading results'] },
-  { id: 'servers', name: 'Server Farm', x: 10, z: -28, r: 6, ground: PLAZA, building: { x: 12, z: -35, w: 10, d: 4 }, anim: 'type',
-    acts: ['Patching servers', 'Indexing blocks', 'Watching the dashboards'] },
-  { id: 'forge', name: 'Forge', x: -6, z: -30, r: 5, ground: ROCK, building: { x: -9, z: -36, w: 6, d: 4 }, anim: 'swing',
+  { id: 'lab', name: 'Alchemist', x: 41, z: -15, r: 7, ground: PLAZA, building: { x: 48, z: -18, w: 6, d: 7 }, anim: 'type',
+    acts: ['Brewing potions', 'Mixing reagents', 'Reading the stars'] },
+  { id: 'servers', name: 'Library', x: 15, z: -41, r: 7, ground: PLAZA, building: { x: 17, z: -49, w: 10, d: 4 }, anim: 'type',
+    acts: ['Copying scrolls', 'Keeping the ledgers', 'Studying maps'] },
+  { id: 'forge', name: 'Forge', x: -9, z: -44, r: 6, ground: ROCK, building: { x: -12, z: -51, w: 6, d: 4 }, anim: 'swing',
     acts: ['Forging tools', 'Repairing gear', 'Stoking the furnace'], load: 'Hauling tools' }
 ];
 const PORTAL = { x: 0, z: 0, r: 4 };
@@ -37,7 +37,7 @@ function createMap() {
 
   for (let cz = 0; cz < SIZE; cz++) for (let cx = 0; cx < SIZE; cx++) {
     const x = centre(cx), z = centre(cz), a = Math.atan2(z, x);
-    const edge = 43 + Math.sin(a * 3 + 1) * 1.8 + Math.sin(a * 7) * 1.1;
+    const edge = 65 + Math.sin(a * 3 + 1) * 1.8 + Math.sin(a * 7) * 1.1;
     const d = Math.hypot(x, z);
     ground[idx(cx, cz)] = d > edge ? WATER : d > edge - 3 ? SAND : GRASS;
   }
@@ -78,7 +78,7 @@ function createMap() {
   for (let cz = 0; cz < SIZE; cz++) for (let cx = 0; cx < SIZE; cx++) spots.push([cx, cz, rnd() * 9]);
   const plots = [];
   for (const [kind, need] of WANTED) {   // big ones first; each takes the free spot nearest its preferred distance
-    const { w, d } = KINDS[kind], ideal = kind === 'tower' ? 34 : kind === 'house' ? 0 : 17;
+    const { w, d } = KINDS[kind], ideal = kind === 'tower' ? 52 : kind === 'house' ? 0 : 22;
     const score = ([cx, cz, jitter]) => Math.abs(Math.hypot(centre(cx) + (w - 1) / 2, centre(cz) + (d - 1) / 2) - ideal) + jitter;
     let best = null, bestScore = Infinity;
     for (const spot of spots) {
@@ -117,10 +117,10 @@ function createMap() {
     }
   };
   const near = (x, z, spread) => () => ({ x: x + (rnd() - 0.5) * spread, z: z + (rnd() - 0.5) * spread });
-  scatter('tree', 110, near(-30, 6, 26));
-  scatter('tree', 120, () => ({ x: (rnd() - 0.5) * 84, z: (rnd() - 0.5) * 84 }));
-  scatter('rock', 30, near(-24, -20, 24));
-  scatter('rock', 20, () => ({ x: (rnd() - 0.5) * 84, z: (rnd() - 0.5) * 84 }));
+  scatter('tree', 220, near(-44, 9, 40));
+  scatter('tree', 300, () => ({ x: (rnd() - 0.5) * 128, z: (rnd() - 0.5) * 128 }));
+  scatter('rock', 55, near(-35, -29, 36));
+  scatter('rock', 45, () => ({ x: (rnd() - 0.5) * 128, z: (rnd() - 0.5) * 128 }));
 
   // Cells that cannot be reached from the portal are closed off, so nobody is ever sent somewhere unreachable.
   const reach = field(blocked, toCell(PORTAL.x), toCell(PORTAL.z));

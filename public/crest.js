@@ -1,4 +1,4 @@
-// Our own crest: a shield with a crowned agent, two pennants behind it.
+// Our own crest: a shield with a crowned knight, two pennants behind it.
 export const CREST = `<svg viewBox="0 0 200 170" aria-hidden="true">
   <g stroke="#3a2a12" stroke-width="3">
     <path d="M22 20 L96 130" /><path d="M178 20 L104 130" />
@@ -6,7 +6,7 @@ export const CREST = `<svg viewBox="0 0 200 170" aria-hidden="true">
   </g>
   <path d="M55 38 H145 V92 Q145 138 100 160 Q55 138 55 92 Z" fill="#1d2b45" stroke="#e6c15a" stroke-width="6"/>
   <path d="M74 66 L78 46 L90 58 L100 40 L110 58 L122 46 L126 66 Z" fill="#f4cc55" stroke="#7a5a18" stroke-width="2"/>
-  <rect x="74" y="70" width="52" height="42" rx="5" fill="#e9eef7"/>
-  <rect x="80" y="83" width="40" height="11" rx="3" fill="#6fe3c1"/>
-  <rect x="84" y="118" width="32" height="20" rx="3" fill="#6fe3c1"/>
+  <path d="M74 112 V88 Q74 64 100 64 Q126 64 126 88 V112 Z" fill="#c3c9d4" stroke="#5d6470" stroke-width="3"/>
+  <rect x="80" y="86" width="40" height="8" fill="#1a1410"/><rect x="96" y="86" width="8" height="24" fill="#8b919c"/>
+  <path d="M80 118 H120 L112 140 H88 Z" fill="#9c2f27" stroke="#e6c15a" stroke-width="3"/>
 </svg>`;

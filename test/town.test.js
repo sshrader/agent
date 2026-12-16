@@ -46,5 +46,5 @@ test('a raid is fought and ends, and defenders get the credit', () => {
   assert.strictEqual(sim.raid(), null);
   const felled = Array.from(kills.values()).reduce((a, b) => a + b, 0);
   assert.ok(felled >= bears / 2, `${felled} of ${bears}`);
-  assert.ok(Array.from(sim.agents.values()).every((a) => !a.foe && a.spd < 3.1));
+  assert.ok(Array.from(sim.agents.values()).every((a) => !a.foe && a.spd <= 3.8));
 });

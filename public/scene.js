@@ -13,13 +13,13 @@ export function createScene(canvas, world, maxAgents = 5000) {
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x87b8e8);
-  scene.fog = new THREE.Fog(0x87b8e8, 110, 240);
-  const camera = new THREE.PerspectiveCamera(45, 1, 0.5, 400);
+  scene.fog = new THREE.Fog(0x87b8e8, 170, 360);
+  const camera = new THREE.PerspectiveCamera(45, 1, 0.5, 700);
   const controls = new OrbitControls(camera, canvas);
   controls.enableDamping = true;
   controls.maxPolarAngle = 1.35;
   controls.minDistance = 6;
-  controls.maxDistance = 150;
+  controls.maxDistance = 230;
   const hemi = new THREE.HemisphereLight(0xdfeeff, 0x4a5a3a, 1.5);
   const sun = new THREE.DirectionalLight(0xfff2d6, 1.6);
   sun.position.set(30, 60, 20);
@@ -27,7 +27,7 @@ export function createScene(canvas, world, maxAgents = 5000) {
 
   const overview = () => {
     const far = innerWidth < innerHeight ? 1.7 : 1;
-    camera.position.set(0, 52 * far, 62 * far);
+    camera.position.set(0, 76 * far, 90 * far);
     controls.target.set(0, 0, 2);
   };
   overview();
@@ -46,7 +46,7 @@ export function createScene(canvas, world, maxAgents = 5000) {
     tiles.setColorAt(n, col);
   });
   scene.add(tiles);
-  const sea = new THREE.Mesh(new THREE.PlaneGeometry(900, 900), mat(GROUND[WATER]));
+  const sea = new THREE.Mesh(new THREE.PlaneGeometry(1400, 1400), mat(GROUND[WATER]));
   sea.rotation.x = -Math.PI / 2; sea.position.y = -0.35;
   scene.add(sea);
 
@@ -102,17 +102,17 @@ export function createScene(canvas, world, maxAgents = 5000) {
         for (const dx of [-0.9, 0.9]) box(0.1, 1.9, 0.1, 0x5a4030, x + dx, 0.95, z);
       });
     },
-    lab(s, b) {
-      box(b.w - 0.6, 2.6, b.d - 0.6, 0xe9eef7, b.x, 1.3, b.z);
-      add(new THREE.SphereGeometry(2.1, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), mat(0x8fd6ff, { transparent: true, opacity: 0.75 }), b.x, 2.6, b.z);
-      for (let i = -2; i <= 2; i += 1.33) box(0.1, 0.7, 0.8, 0x8fd6ff, b.x - (b.w - 0.6) / 2, 1.5, b.z + i, glow(0x2a6f9c));
+    lab(s, b) {   // the alchemist's tower
+      cyl(2.2, 2.6, 3.6, 0xb8ab90, b.x, 1.8, b.z);
+      add(new THREE.ConeGeometry(3, 2.8, 8), mat(0x5b3a82), b.x, 5, b.z);
+      box(0.2, 1.3, 0.9, 0x33261c, b.x - 2.45, 0.65, b.z);
+      cyl(0.9, 0.7, 0.8, 0x2c2c34, s.x + 3, 0.4, s.z - 3);
+      beacons.push(add(new THREE.SphereGeometry(0.55, 8, 6), mat(0x7ee26a, glow(0x3fae2a)), s.x + 3, 0.85, s.z - 3));
     },
-    servers(s, b) {
-      for (let i = 0; i < 5; i++) {
-        const x = b.x - 4 + i * 2;
-        box(1.4, 2.8, 2.6, 0x2b3350, x, 1.4, b.z);
-        for (let k = 0; k < 4; k++) beacons.push(box(0.9, 0.12, 0.08, 0x6fe3c1, x, 0.6 + k * 0.6, b.z + 1.32, glow(0x2fd6a0)));
-      }
+    servers(s, b) {   // the library
+      house(b, 0xd8ccb0, 0x274a8a, 3);
+      for (let i = -3; i <= 3; i += 2) cyl(0.28, 0.32, 2.8, 0xece4d0, b.x + i * 1.2, 1.4, b.z + b.d / 2 + 0.2);
+      box(b.w - 0.4, 0.35, 0.9, 0xc4b79a, b.x, 2.95, b.z + b.d / 2 + 0.1);
     },
     forge(s, b) {
       house(b, 0x6a6470, 0x3b3440);
@@ -130,24 +130,41 @@ export function createScene(canvas, world, maxAgents = 5000) {
   const crystal = add(new THREE.OctahedronGeometry(0.9), mat(0x6fe3c1, glow(0x2fd6a0)), 0, 4.2, 0);
   spinners.push(crystal);
 
-  /* ---------- agents: one instanced mesh per body part ---------- */
+  /* ---------- villagers: one instanced mesh per body part ---------- */
+  const box3 = (w, h, d) => new THREE.BoxGeometry(w, h, d);
   const PARTS = {
-    body: [new THREE.BoxGeometry(0.46, 0.5, 0.32), mat(0xffffff)],
-    head: [new THREE.BoxGeometry(0.4, 0.32, 0.34), mat(0xe9eef7)],
-    visor: [new THREE.BoxGeometry(0.3, 0.1, 0.04), new THREE.MeshBasicMaterial({ color: 0xffffff })],
-    antenna: [new THREE.SphereGeometry(0.06, 6, 4), new THREE.MeshBasicMaterial({ color: 0xffffff })],
-    legL: [new THREE.BoxGeometry(0.14, 0.3, 0.16), mat(0x2b3350)],
-    legR: [new THREE.BoxGeometry(0.14, 0.3, 0.16), mat(0x2b3350)],
-    armL: [new THREE.BoxGeometry(0.11, 0.38, 0.13), mat(0xffffff)],
-    armR: [new THREE.BoxGeometry(0.11, 0.38, 0.13), mat(0xffffff)],
-    tool: [new THREE.BoxGeometry(0.08, 0.08, 0.5), mat(0xffd479)],
-    crate: [new THREE.BoxGeometry(0.42, 0.32, 0.32), mat(0xb8834a)],
+    tunic: [new THREE.CylinderGeometry(0.2, 0.33, 0.58, 6), mat(0xffffff)],
+    belt: [new THREE.CylinderGeometry(0.265, 0.285, 0.09, 6), mat(0x4a2f1c)],
+    head: [box3(0.32, 0.3, 0.3), mat(0xffffff)],
+    eyes: [box3(0.2, 0.045, 0.03), new THREE.MeshBasicMaterial({ color: 0x24160d })],
+    hair: [box3(0.35, 0.24, 0.12), mat(0xffffff)],
+    hood: [new THREE.ConeGeometry(0.27, 0.42, 6), mat(0xffffff)],
+    brim: [new THREE.CylinderGeometry(0.34, 0.34, 0.05, 10), mat(0xd8b45a)],
+    straw: [new THREE.ConeGeometry(0.19, 0.2, 10), mat(0xe2c06a)],
+    helm: [new THREE.SphereGeometry(0.215, 8, 5, 0, Math.PI * 2, 0, Math.PI / 2), mat(0xaeb4bf)],
+    nose: [box3(0.05, 0.17, 0.03), mat(0x8b919c)],
+    cap: [new THREE.CylinderGeometry(0.15, 0.21, 0.14, 8), mat(0xffffff)],
+    feather: [box3(0.03, 0.26, 0.08), mat(0xf4f0e0)],
+    legL: [box3(0.14, 0.3, 0.16), mat(0x5a3d28)],
+    legR: [box3(0.14, 0.3, 0.16), mat(0x5a3d28)],
+    armL: [box3(0.11, 0.34, 0.13), mat(0xffffff)],
+    armR: [box3(0.11, 0.34, 0.13), mat(0xffffff)],
+    handle: [box3(0.055, 0.055, 0.58), mat(0x8a5d3b)],
+    blade: [box3(0.06, 0.22, 0.13), mat(0xb9bec8)],
+    sword: [box3(0.05, 0.09, 0.62), mat(0xdfe4ee)],
+    guard: [box3(0.22, 0.06, 0.06), mat(0xc9972c)],
+    shield: [new THREE.CylinderGeometry(0.22, 0.22, 0.05, 8), mat(0xffffff)],
+    boss: [new THREE.SphereGeometry(0.06, 6, 4), mat(0xe6c15a)],
+    cape: [box3(0.42, 0.56, 0.04), mat(0x9c2f27)],
+    crate: [box3(0.42, 0.32, 0.32), mat(0xb8834a)],
     crown: [new THREE.CylinderGeometry(0.2, 0.15, 0.17, 5, 1, true), new THREE.MeshBasicMaterial({ color: 0xffcf4a, side: THREE.DoubleSide })],
-    beam: [new THREE.CylinderGeometry(0.45, 0.45, 5, 10, 1, true), new THREE.MeshBasicMaterial({ color: 0x9ffbe0, transparent: true, opacity: 0.35, depthWrite: false, side: THREE.DoubleSide })]
+    beam: [new THREE.CylinderGeometry(0.45, 0.45, 5, 10, 1, true), new THREE.MeshBasicMaterial({ color: 0xffe9a8, transparent: true, opacity: 0.35, depthWrite: false, side: THREE.DoubleSide })]
   };
-  // Legs and arms swing from their top end.
+  // Legs and arms swing from their top end; tools are held near one end.
   for (const k of ['legL', 'legR', 'armL', 'armR']) PARTS[k][0].translate(0, -PARTS[k][0].parameters.height / 2, 0);
-  PARTS.tool[0].translate(0, 0, 0.2);
+  PARTS.handle[0].translate(0, 0, 0.2);
+  PARTS.sword[0].translate(0, 0, 0.38);
+  PARTS.shield[0].rotateX(Math.PI / 2);
   const meshes = {};
   for (const [k, [geo, material]] of Object.entries(PARTS)) {
     const mesh = new THREE.InstancedMesh(geo, material, maxAgents);
@@ -165,13 +182,18 @@ export function createScene(canvas, world, maxAgents = 5000) {
     meshes[k].setMatrixAt(i, out.multiplyMatrices(root.matrix, part.matrix));
   }
 
+  const SKIN = [0xf1c9a5, 0xe0a878, 0xc68a5e, 0x8d5a3a], HAIR = [0x2b1b10, 0x6b4423, 0xb5651d, 0xd9b36c, 0x8c8c8c];
+  const HATS = { hood: 0, straw: 1, helm: 2, cap: 3 };
+
   // list: agents with x, z, yaw, walking, booting and working already worked out for this frame.
   function drawAgents(list, t) {
     const n = Math.min(list.length, maxAgents);
+    const none = (i, ...keys) => { for (const k of keys) meshes[k].setMatrixAt(i, zero); };
     for (let i = 0; i < n; i++) {
       const a = list[i], phase = t * 9 + a.id;
       const swing = a.walking ? Math.sin(phase) * 0.7 : 0;
       let armL = -swing, armR = swing, lean = 0, tool = false;
+      const fighting = a.anim === 'fight', chief = a.rank && a.rank <= 10;   // the ten biggest holders wear a crown and cape
       if (a.working) {
         const w = Math.sin(t * 5 + a.id);
         if (a.anim === 'swing') { armR = -1.5 + w * 0.9; tool = true; }
@@ -179,29 +201,50 @@ export function createScene(canvas, world, maxAgents = 5000) {
         else if (a.anim === 'cast') { armR = -1.3 + Math.sin(t * 1.3 + a.id) * 0.2; tool = true; }
         else if (a.anim === 'type') { armL = -1.3 + Math.sin(t * 14 + a.id) * 0.15; armR = -1.3 - Math.sin(t * 14 + a.id) * 0.15; }
         else if (a.anim === 'talk') { armR = -0.9 + w * 0.6; }
-        else if (a.anim === 'fight') { armR = -1.6 + Math.sin(t * 11 + a.id) * 1.2; armL = -0.8; lean = 0.2; tool = true; }
+        else if (fighting) { armR = -1.6 + Math.sin(t * 11 + a.id) * 1.2; armL = -1.1; lean = 0.2; }
       }
       if (a.carry) { armL = -1.4; armR = -1.4; }
       root.position.set(a.x, a.walking ? Math.abs(Math.sin(phase)) * 0.06 : 0, a.z);
       root.rotation.set(0, a.yaw, 0);
-      root.scale.setScalar(1.2 * (a.booting < 1 ? Math.max(0.01, a.booting) : 1));
+      root.scale.setScalar(1.3 * (a.booting < 1 ? Math.max(0.01, a.booting) : 1));
       root.updateMatrix();
-      put('body', i, 0, 0.56, 0, lean);
-      put('head', i, 0, 0.99, lean * 0.3);
-      put('visor', i, 0, 1.0, 0.18 + lean * 0.3);
-      put('antenna', i, 0, 1.25, lean * 0.3);
-      if (a.rank && a.rank <= 10) put('crown', i, 0, 1.22, lean * 0.3); else meshes.crown.setMatrixAt(i, zero);   // the ten biggest holders
-      put('legL', i, -0.12, 0.31, 0, swing);
-      put('legR', i, 0.12, 0.31, 0, -swing);
-      put('armL', i, -0.3, 0.78, lean * 0.3, armL);
-      put('armR', i, 0.3, 0.78, lean * 0.3, armR);
-      if (tool) put('tool', i, 0.3, 0.78 - Math.cos(armR) * 0.34, -Math.sin(armR) * 0.34, armR + 1.5); else meshes.tool.setMatrixAt(i, zero);
-      if (a.carry) put('crate', i, 0, 0.62, 0.36); else meshes.crate.setMatrixAt(i, zero);
-      if (a.booting < 1) put('beam', i, 0, 2.5, 0); else meshes.beam.setMatrixAt(i, zero);
-      tint.setHSL(a.hue / 360, 0.65, 0.55);
-      meshes.body.setColorAt(i, tint); meshes.armL.setColorAt(i, tint); meshes.armR.setColorAt(i, tint);
-      tint.setHSL(a.hue / 360, 0.9, 0.68);
-      meshes.visor.setColorAt(i, tint); meshes.antenna.setColorAt(i, tint);
+      const hz = lean * 0.3;   // how far the head and shoulders lean forward
+      put('tunic', i, 0, 0.57, 0, lean);
+      put('belt', i, 0, 0.5, lean * 0.1, lean);
+      put('head', i, 0, 1.0, hz);
+      put('eyes', i, 0, 1.02, 0.16 + hz);
+      put('hair', i, 0, 0.99, -0.12 + hz);
+      put('legL', i, -0.11, 0.31, 0, swing);
+      put('legR', i, 0.11, 0.31, 0, -swing);
+      put('armL', i, -0.29, 0.8, hz, armL);
+      put('armR', i, 0.29, 0.8, hz, armR);
+      const hand = (side, angle) => [side * 0.29, 0.8 - Math.cos(angle) * 0.32, -Math.sin(angle) * 0.32 + hz];
+      if (fighting) {
+        const [x, y, z] = hand(1, armR);
+        put('sword', i, x, y, z, armR + 1.2); put('guard', i, x, y, z, armR + 1.2);
+        const [sx, sy, sz] = hand(-1, armL);
+        put('shield', i, sx, sy, sz + 0.12); put('boss', i, sx, sy, sz + 0.16);
+      } else none(i, 'sword', 'guard', 'shield', 'boss');
+      if (tool) {
+        const [x, y, z] = hand(1, armR), tilt = armR + 1.5;
+        put('handle', i, x, y, z, tilt);
+        if (a.anim === 'cast') none(i, 'blade'); else put('blade', i, x, y - Math.sin(tilt) * 0.45, z + Math.cos(tilt) * 0.45, tilt);
+      } else none(i, 'handle', 'blade');
+
+      // Each wallet keeps the same headgear; anyone fighting puts on a helmet.
+      const hat = chief ? -1 : fighting ? HATS.helm : (a.hue >> 2) % 4;
+      if (hat === HATS.hood) put('hood', i, 0, 1.24, hz - 0.03, -0.12); else none(i, 'hood');
+      if (hat === HATS.straw) { put('brim', i, 0, 1.17, hz); put('straw', i, 0, 1.28, hz); } else none(i, 'brim', 'straw');
+      if (hat === HATS.helm) { put('helm', i, 0, 1.11, hz); put('nose', i, 0, 1.07, 0.18 + hz); } else none(i, 'helm', 'nose');
+      if (hat === HATS.cap) { put('cap', i, 0, 1.2, hz); put('feather', i, 0.13, 1.34, hz - 0.05, -0.4); } else none(i, 'cap', 'feather');
+      if (chief) { put('crown', i, 0, 1.22, hz); put('cape', i, 0, 0.62, -0.27, 0.18 + Math.abs(swing) * 0.4); } else none(i, 'crown', 'cape');
+
+      if (a.carry) put('crate', i, 0, 0.62, 0.4); else none(i, 'crate');
+      if (a.booting < 1) put('beam', i, 0, 2.5, 0); else none(i, 'beam');
+      tint.setHSL(a.hue / 360, 0.5, 0.45);
+      for (const k of ['tunic', 'armL', 'armR', 'hood', 'cap', 'shield']) meshes[k].setColorAt(i, tint);
+      tint.setHex(SKIN[a.id % SKIN.length]); meshes.head.setColorAt(i, tint);
+      tint.setHex(HAIR[(a.id * 7 + a.hue) % HAIR.length]); meshes.hair.setColorAt(i, tint);
     }
     for (const mesh of Object.values(meshes)) {
       mesh.count = n;

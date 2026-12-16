@@ -7,7 +7,7 @@ const { mulberry, hash } = require('./random');
 const { createTown } = require('./town');
 const { createRaid, along, REACH, TOWER_REACH, TOWER_DAMAGE } = require('./raid');
 
-const FIRST = ['Ada', 'Bolt', 'Cleo', 'Dex', 'Echo', 'Fern', 'Gizmo', 'Hex', 'Iris', 'Juno', 'Kilo', 'Luma', 'Mako', 'Nova', 'Orbit', 'Pixel', 'Quill', 'Rune', 'Sprocket', 'Tango', 'Umbra', 'Vex', 'Wren', 'Xeno', 'Yuki', 'Zed'];
+const FIRST = ['Aldric', 'Bran', 'Cedric', 'Dunstan', 'Edith', 'Freya', 'Godwin', 'Hilda', 'Isolde', 'Joran', 'Kenric', 'Leofric', 'Maud', 'Nesta', 'Osric', 'Percival', 'Quenby', 'Rowena', 'Sigrid', 'Tobin', 'Ulric', 'Vesta', 'Wystan', 'Yseult', 'Alys', 'Garrick'];
 const BOOT_MS = 2500;
 
 function createSim(opts = {}) {
@@ -35,14 +35,14 @@ function createSim(opts = {}) {
       n: FIRST[(own() * FIRST.length) | 0] + '-' + (100 + ((own() * 900) | 0)),
       hue: (own() * 360) | 0,
       fav: map.stations[(own() * map.stations.length) | 0].id,
-      spd: +(2.1 + own() * 0.9).toFixed(2),
-      born: now, path: [at], t0: now, end: now + BOOT_MS, at: null, act: 'Booting up', anim: 'idle', carry: 0,
+      spd: +(2.8 + own() * 1).toFixed(2), boost: 0,
+      born: now, path: [at], t0: now, end: now + BOOT_MS, at: null, act: 'Arriving', anim: 'idle', carry: 0,
       done: opts.crates ? opts.crates(address) : 0, bal: 0, pct: 0, rank: 0,
       face: null, site: -1, arrive: 0, foe: 0, kills: opts.kills ? opts.kills(address) : 0
     };
     agents.set(address, a);
     changed.add(a);
-    log(a, 'came online', now);
+    log(a, 'joined the realm', now);
     return a;
   }
 
@@ -93,7 +93,7 @@ function createSim(opts = {}) {
     const wanted = new Set(addresses);
     for (const [w, a] of agents) if (!wanted.has(w)) {
       leaveSite(a); if (a.foe) { a.foe = 0; fighting--; }
-      agents.delete(w); changed.delete(a); held.delete(a); gone.push(a.id); log(a, 'powered down', now);
+      agents.delete(w); changed.delete(a); held.delete(a); gone.push(a.id); log(a, 'left the realm', now);
     }
     for (const w of wanted) {
       if (agents.size >= max) break;
@@ -143,7 +143,7 @@ function createSim(opts = {}) {
     near.forEach(({ a }, i) => {
       leaveSite(a);
       const from = along(a.path, a.t0, a.spd, now);
-      a.path = [[+from[0].toFixed(2), +from[1].toFixed(2)]]; a.spd = a.spd < 3 ? +(a.spd + 1.4).toFixed(2) : a.spd;
+      a.path = [[+from[0].toFixed(2), +from[1].toFixed(2)]]; a.boost = 1.4; a.spd = +(a.spd + a.boost).toFixed(2);
       fighting++;
       engage(a, raid.bears[i % raid.bears.length], now);
     });
@@ -152,7 +152,7 @@ function createSim(opts = {}) {
 
   function endRaid(now) {
     const left = raid.bears.filter((b) => !b.dead).length;
-    for (const a of agents.values()) if (a.foe) { a.foe = 0; a.spd = +(a.spd - 1.4).toFixed(2); a.end = now; }
+    for (const a of agents.values()) if (a.foe) { a.foe = 0; a.spd = +(a.spd - a.boost).toFixed(2); a.boost = 0; a.end = now; }
     fighting = 0;
     log(null, left ? `drove off the raid, but ${left} bears got away` : 'defeated every bear!', now);
     events.push(['raidEnd', { id: raid.id, won: !left }]);

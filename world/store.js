@@ -10,7 +10,7 @@ function createStore(dir) {
     try { text = fs.readFileSync(file, 'utf8'); } catch (e) { if (e.code === 'ENOENT') return { coins: [], records: {}, towns: {} }; throw e; }
     try {
       const data = JSON.parse(text);
-      return { coins: data.coins || [], records: data.records || {}, towns: data.towns || {} };
+      return { coins: data.coins || [], records: data.records || {}, towns: data.towns || {}, layout: data.layout };
     } catch (e) {   // keep the damaged file for repair instead of writing over it
       fs.renameSync(file, `${file}.damaged-${Date.now()}`);
       console.error('The saved data was unreadable and has been set aside. Starting empty.');

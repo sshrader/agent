@@ -9,6 +9,7 @@ const { createMap, createRouter } = require('./world/map');
 const { createSim } = require('./world/sim');
 const { createCoin } = require('./world/coin');
 const { createStore } = require('./world/store');
+const { LAYOUT } = require('./world/plots');
 const { demoHolders } = require('./world/holders');
 const { chainHolders, readMint, readName, rpcFor, toUnits } = require('./world/chain-holders');
 
@@ -35,6 +36,7 @@ const map = createMap(), router = createRouter(map);
 const worldInfo = createSim({ map, router }).worldInfo();
 const store = createStore(DATA_DIR);
 const saved = store.load();
+if (saved.layout !== LAYOUT) saved.towns = {};
 const coins = new Map();   // ca (or 'demo') -> running coin
 
 const clean = (v, max) => String(v || '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, max);
@@ -108,7 +110,7 @@ function save() {
     records[ca] = Object.fromEntries(Array.from(coin.records, ([w, r]) => [w, [r.since, r.crates, r.gone, r.kills]]));
     towns[ca] = coin.sim.town.progress.map((p) => +p.toFixed(3));
   }
-  try { store.save({ coins: list, records, towns }); return true; } catch (e) { console.error('Could not save: ' + e.message); return false; }
+  try { store.save({ coins: list, records, towns, layout: LAYOUT }); return true; } catch (e) { console.error('Could not save: ' + e.message); return false; }
 }
 setInterval(save, 30000);
 // Bears also turn up on their own now and then, in realms somebody is watching.
