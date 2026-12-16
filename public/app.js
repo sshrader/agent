@@ -5,6 +5,8 @@ const $ = (id) => document.getElementById(id);
 const agents = new Map();   // id -> agent
 let offset = null, scene, world, followId = null, hoverAt = null, tab = 'holders';
 const ca = location.pathname.split('/')[2];
+const embed = new URLSearchParams(location.search).has('embed');   // the live preview on the front page
+if (embed) document.documentElement.classList.add('embed');
 const api = (what) => `/api/coins/${ca}/${what}`;
 const amount = (n) => n.toLocaleString(undefined, { notation: n >= 100000 ? 'compact' : 'standard', maximumFractionDigits: 2 });
 const percent = (p) => (p > 0 && p < 0.01 ? '<0.01%' : p.toFixed(2) + '%');
@@ -224,9 +226,9 @@ async function start() {
   connect();
   // While the splash is up the camera circles the island.
   const circle = (on) => { scene.controls.autoRotate = on && !matchMedia('(prefers-reduced-motion: reduce)').matches; scene.controls.autoRotateSpeed = 0.8; };
-  circle(!!document.getElementById('intro'));
+  circle(embed || !!document.getElementById('intro'));
   addEventListener('intro:opened', () => circle(true));
-  addEventListener('intro:closed', () => circle(false));
+  addEventListener('intro:closed', () => circle(embed));
 
   const list = [];
   let lastText = 0;

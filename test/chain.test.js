@@ -75,3 +75,11 @@ test('a failed read removes nobody and never shows the RPC key', async () => {
   assert.match(status.error, /getProgramAccounts/);
   assert.doesNotMatch(status.error, /SECRET/);
 });
+
+test('reads a coin name and ticker from its metadata', () => {
+  const { parseMetadata } = require('../world/chain-holders');
+  const text = (s, size) => { const b = Buffer.alloc(4 + size); b.writeUInt32LE(size); b.write(s, 4); return b; };
+  const data = Buffer.concat([Buffer.alloc(65), text('Doge Kingdom', 32), text('DKING', 10), Buffer.alloc(50)]);
+  assert.deepStrictEqual(parseMetadata(data), { name: 'Doge Kingdom', symbol: 'DKING' });
+  assert.throws(() => parseMetadata(Buffer.alloc(80, 255)));
+});

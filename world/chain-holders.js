@@ -74,7 +74,34 @@ async function readMint(url, mint, cluster) {
   if (!info.value) throw new Error(`That CA does not exist on ${cluster}. Check TOKEN_CA and CLUSTER.`);
   const parsed = info.value.data && info.value.data.parsed;
   if (!TOKEN_PROGRAMS.includes(info.value.owner) || !parsed || parsed.type !== 'mint') throw new Error('TOKEN_CA is not a token mint');
-  return { program: info.value.owner, decimals: parsed.info.decimals, supply: BigInt(parsed.info.supply || 0) };
+  const meta = (parsed.info.extensions || []).find((x) => x.extension === 'tokenMetadata');   // Token-2022 keeps the name on the mint
+  return { program: info.value.owner, decimals: parsed.info.decimals, supply: BigInt(parsed.info.supply || 0), meta: meta ? meta.state : null };
+}
+
+const METADATA_PROGRAM = new PublicKey('metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s');
+
+// A Metaplex metadata account: after 65 bytes come the name and the symbol, each as a length and padded text.
+function parseMetadata(data) {
+  let at = 65;
+  const text = () => {
+    const len = data.readUInt32LE(at);
+    if (len > 200 || at + 4 + len > data.length) throw new Error('Unreadable metadata');
+    const value = data.toString('utf8', at + 4, at + 4 + len).replace(/\0/g, '').trim();
+    at += 4 + len;
+    return value;
+  };
+  return { name: text(), symbol: text() };
+}
+
+// The coin's own name and ticker, or null when it has none that can be read.
+async function readName(url, mint, cluster) {
+  try {
+    const info = await readMint(url, mint, cluster);
+    if (info.meta) return { name: info.meta.name, symbol: info.meta.symbol };
+    const [address] = PublicKey.findProgramAddressSync([Buffer.from('metadata'), METADATA_PROGRAM.toBuffer(), new PublicKey(mint).toBuffer()], METADATA_PROGRAM);
+    const account = await call(url, 'getAccountInfo', [address.toBase58(), { commitment: 'confirmed', encoding: 'base64' }]);
+    return account.value ? parseMetadata(Buffer.from(account.value.data[0], 'base64')) : null;
+  } catch (e) { return null; }
 }
 
 // Polls the chain. A failed read keeps the last good list, so an RPC hiccup never removes anyone.
@@ -95,4 +122,4 @@ function chainHolders({ url, cluster, mint, minHold, exclude, everyMs }, onHolde
   return () => { stopped = true; clearTimeout(timer); };
 }
 
-module.exports = { chainHolders, rankHolders, readMint, rpcFor, toUnits };
+module.exports = { chainHolders, rankHolders, readMint, readName, parseMetadata, rpcFor, toUnits };

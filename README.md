@@ -1,4 +1,4 @@
-# Agent World
+# Age of Memes
 
 A Solana launchpad idea: every holder of a coin gets an AI-styled agent that lives in a shared 3D world, walks around and works.
 
@@ -20,6 +20,8 @@ Needs Node 20 or newer.
 | `/` | Every coin |
 | `/c/<CA>` | That coin's world, agent search and leaderboards |
 | `/admin` | Add, update or remove coins (password: `ADMIN_TOKEN`) |
+
+The front page shows a live view of the busiest realm, a wallet search and a card per coin. Coins added without a name take theirs from the chain.
 
 An intro splash with an original theme tune plays once per browser session. Browsers only allow sound after a tap.
 
@@ -70,7 +72,7 @@ Program-owned addresses (LaunchLab and Raydium pool vaults) get no agent; so nei
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `SITE_NAME` | Agent World | Site title |
+| `SITE_NAME` | Age of Memes | Site title |
 | `MAX_COINS` | 20 | Most coins |
 | `DATA_DIR` | the volume, `/data` or `./data` | Where data is saved |
 | `DEMO_HOLDERS` | 150 | Simulated holders (try 1000 to see a crowd) |

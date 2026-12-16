@@ -10,7 +10,7 @@ const { createSim } = require('./world/sim');
 const { createCoin } = require('./world/coin');
 const { createStore } = require('./world/store');
 const { demoHolders } = require('./world/holders');
-const { chainHolders, readMint, rpcFor, toUnits } = require('./world/chain-holders');
+const { chainHolders, readMint, readName, rpcFor, toUnits } = require('./world/chain-holders');
 
 const env = process.env;
 const num = (v, def, lo, hi) => (v === undefined || v === '' || !Number.isFinite(Number(v)) ? def : Math.max(lo, Math.min(hi, Number(v))));
@@ -26,7 +26,7 @@ const DEMO_CHURN_SECONDS = num(env.DEMO_CHURN_SECONDS, 4, 1, 3600);
 const HOLDER_POLL_SECONDS = num(env.HOLDER_POLL_SECONDS, 30, 10, 3600);
 const EXCLUDE_WALLETS = new Set(String(env.EXCLUDE_WALLETS || '').split(',').map((w) => w.trim()).filter(Boolean));
 const MAX_VIEWERS = num(env.MAX_VIEWERS, 500, 1, 10000);
-const SITE_NAME = String(env.SITE_NAME || 'Agent World').slice(0, 40);
+const SITE_NAME = String(env.SITE_NAME || 'Age of Memes').slice(0, 40);
 const CA_RE = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 const TICK_MS = 250;
 
@@ -39,6 +39,17 @@ const coins = new Map();   // ca (or 'demo') -> running coin
 
 const clean = (v, max) => String(v || '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, max);
 const recordsFrom = (rows) => new Map(Object.entries(rows || {}).map(([w, [since, crates, gone]]) => [w, { since, crates, gone }]));
+
+const shortName = (ca) => ca.slice(0, 4) + '...' + ca.slice(-4);
+// A coin added without a name or ticker gets the ones stored on the chain.
+async function fillName(coin, url, cluster) {
+  const config = coin.config;
+  if (config.name !== shortName(config.ca) && config.symbol !== 'COIN') return;
+  const found = await readName(url, config.ca, cluster);
+  if (!found || coins.get(config.ca) !== coin) return;
+  if (coin.config.name === shortName(config.ca) && clean(found.name, 40)) coin.config.name = clean(found.name, 40);
+  if (coin.config.symbol === 'COIN' && clean(found.symbol, 12)) coin.config.symbol = clean(found.symbol, 12);
+}
 
 function start(config) {
   const demo = config.ca === 'demo';
@@ -59,6 +70,8 @@ function start(config) {
         if (status.error && status.error !== coin.status.error) console.error(`${config.symbol}: holder read failed: ${status.error}`);
         coin.status = Object.assign({}, coin.status, status);
       });
+    coins.set(config.ca, coin);
+    fillName(coin, url, cluster);
   }
   coins.set(config.ca, coin);
   return coin;
@@ -134,6 +147,8 @@ const FILES = {
   '/admin.js': [path.join(PUBLIC, 'admin.js'), 'text/javascript'],
   '/style.css': [path.join(PUBLIC, 'style.css'), 'text/css'],
   '/intro.css': [path.join(PUBLIC, 'intro.css'), 'text/css'],
+  '/crest.js': [path.join(PUBLIC, 'crest.js'), 'text/javascript'],
+  '/theme.css': [path.join(PUBLIC, 'theme.css'), 'text/css'],
   '/intro.js': [path.join(PUBLIC, 'intro.js'), 'text/javascript'],
   '/music.js': [path.join(PUBLIC, 'music.js'), 'text/javascript'],
   '/vendor/three.module.js': [path.join(THREE_DIR, 'three.module.js'), 'text/javascript'],
@@ -188,7 +203,7 @@ async function addCoin(body) {
   const known = coins.get(ca);
   const config = {
     ca,
-    name: clean(body.name, 40) || (known && known.config.name) || ca.slice(0, 4) + '...' + ca.slice(-4),
+    name: clean(body.name, 40) || (known && known.config.name) || shortName(ca),
     symbol: clean(body.symbol, 12) || (known && known.config.symbol) || 'COIN',
     minHold: clean(body.minHold, 30) || (known && known.config.minHold) || '0',
     addedAt: (known && known.config.addedAt) || Date.now()
@@ -220,13 +235,19 @@ async function admin(req, res, route) {
 
 const server = http.createServer((req, res) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
   res.setHeader('Referrer-Policy', 'no-referrer');
   const route = req.url.split('?')[0];
   if (route.startsWith('/api/admin/')) return admin(req, res, route);
   if (req.method !== 'GET' && req.method !== 'HEAD') return reply(req, res, 405, 'text/plain', 'Method not allowed');
   if (route === '/healthz') return json(req, res, 200, { ok: true, coins: coins.size, viewers: viewerCount() });
   if (route === '/api/coins') return json(req, res, 200, { site: SITE_NAME, coins: Array.from(coins, coinSummary) });
+
+  const wallet = route.match(/^\/api\/find\/([1-9A-HJ-NP-Za-km-z]{32,44})$/);
+  if (wallet) return json(req, res, 200, { coins: Array.from(coins).flatMap(([ca, c]) => {
+    const a = c.sim.agents.get(wallet[1]);
+    return a ? [{ ca, name: c.config.name, symbol: c.config.symbol, agent: a.n, rank: a.rank }] : [];
+  }) });
 
   const api = route.match(/^\/api\/coins\/([A-Za-z0-9]{4,44})\/(world|stream|leaderboard)$/);
   if (api) {

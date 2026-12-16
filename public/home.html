@@ -1,18 +1,45 @@
 <!doctype html>
-<html lang="en" class="page">
+<html lang="en" class="page home">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Agent World</title>
+<title>Age of Memes</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/theme.css">
 <link rel="stylesheet" href="/intro.css">
 </head>
 <body>
 <main>
-  <h1 id="title">Agent World</h1>
-  <p>Every coin has its own world. Every holder has an agent in it. <button type="button" id="replay">Intro</button></p>
-  <ul id="coins"><li>Loading...</li></ul>
+  <header class="hero">
+    <div id="crest"></div>
+    <h1 id="title">Age of Memes</h1>
+    <p>Every holder raises a worker. Every coin builds a realm.</p>
+    <button type="button" id="replay">Replay the intro</button>
+  </header>
+
+  <section class="box preview" id="preview" hidden aria-label="Live view of a realm">
+    <iframe id="frame" title="Live view of the realm" tabindex="-1"></iframe>
+    <div class="bar"><strong id="previewName"></strong><a class="gold" id="previewGo" href="/">Enter this realm</a></div>
+  </section>
+
+  <h2>Find your worker</h2>
+  <form class="find" id="find">
+    <label for="wallet">Paste your wallet address. Nothing to connect or sign.</label>
+    <div class="row"><input id="wallet" autocomplete="off" spellcheck="false" placeholder="Your Solana wallet address" maxlength="44" required><button class="gold">Find my worker</button></div>
+    <div class="found" id="found" role="status"></div>
+  </form>
+
+  <h2>The realms</h2>
+  <ul class="grid" id="coins"><li>Loading...</li></ul>
+
+  <h2>How it works</h2>
+  <div class="steps">
+    <div class="box"><h3>1. Hold the coin</h3><p>A worker with your wallet's own name and colours arrives in that coin's realm.</p></div>
+    <div class="box"><h3>2. Watch it work</h3><p>It mines, farms, fishes and hauls goods to market. Everyone sees the same realm, live.</p></div>
+    <div class="box"><h3>3. Climb the ranks</h3><p>The ten biggest holders wear crowns. Leaderboards track holdings, loyalty and deliveries.</p></div>
+  </div>
+  <footer>Balances are public information read from Solana. This site never asks to connect your wallet. Sell out and your worker leaves.</footer>
 </main>
 <script type="module" src="/home.js"></script>
 <script type="module" src="/intro.js"></script>
