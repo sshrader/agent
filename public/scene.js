@@ -1,6 +1,7 @@
 // Draws the island and the agents. It decides nothing: positions come from the plans the server sends.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/controls';
+import { createSea } from './sea.js';
 
 const WATER = 0;
 const GROUND = [0x1d5c86, 0x5c9a52, 0xd9c58a, 0xa98d68, 0xa7aebd, 0x80573a, 0x7b7f8a, 0x9b7248];
@@ -112,9 +113,7 @@ export function createScene(canvas, world, maxAgents = 5000) {
     tiles.setColorAt(n, col);
   });
   scene.add(tiles);
-  const sea = new THREE.Mesh(new THREE.PlaneGeometry(1400, 1400), mat(GROUND[WATER]));
-  sea.rotation.x = -Math.PI / 2; sea.position.y = -0.35;
-  scene.add(sea);
+  const sea = createSea(scene, cells, size);
 
   /* ---------- the castle on the hill, flying the coin's flag ---------- */
   const flag = castleOnHill(scene, world);
@@ -407,6 +406,7 @@ export function createScene(canvas, world, maxAgents = 5000) {
     const light = Math.max(0, Math.min(1, 0.5 + Math.sin((serverMs / 600000) * Math.PI * 2) * 0.9));
     scene.background.copy(NIGHT).lerp(DAY, light);
     scene.fog.color.copy(scene.background);
+    sea(t, light, scene.background);
     hemi.intensity = 1.15 + light * 0.5;
     sun.intensity = 0.7 + light * 0.95;
     crystal.position.y = 4.2 + Math.sin(t * 1.5) * 0.25;

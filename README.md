@@ -55,6 +55,10 @@ On a coin's page, **Claim my agent** has the wallet sign a free message (no tran
 
 Every coin has its own island, shaped from its contract address: different headlands and bays, the same places to work.
 
+## The sea
+
+Animated water with shallows and surf, schools of fish, leaping tuna, sharks, two whales and flocks of gulls. It is decoration drawn in the browser (`public/sea.js`).
+
 ## The castle
 
 A castle stands on a hill in every realm, flying the coin's logo. Coins launched here use their own image. For a coin added by address, upload a logo on `/admin` (enter the same address again to add one later); without a logo the flag shows the ticker.

@@ -155,6 +155,7 @@ const FILES = {
   '/nav.js': [path.join(PUBLIC, 'nav.js'), 'text/javascript'],
   '/home.js': [path.join(PUBLIC, 'home.js'), 'text/javascript'],
   '/claim.js': [path.join(PUBLIC, 'claim.js'), 'text/javascript'],
+  '/sea.js': [path.join(PUBLIC, 'sea.js'), 'text/javascript'],
   '/square.js': [path.join(PUBLIC, 'square.js'), 'text/javascript'],
   '/wallet.js': [path.join(PUBLIC, 'wallet.js'), 'text/javascript'],
   '/launcher.js': [path.join(PUBLIC, 'launcher.js'), 'text/javascript'],
