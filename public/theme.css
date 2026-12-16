@@ -138,3 +138,12 @@ button.gold { background: linear-gradient(#ffe39a, #c9972c); border-color: #fff0
 .home ul.grid#founder { grid-template-columns: minmax(0, 420px); justify-content: center; }
 #founder li { border-color: #ffd96b; box-shadow: 0 0 0 3px #0a0a0c, 0 0 28px rgba(255, 217, 107, 0.35); }
 .founding .preview { margin-bottom: 28px; }
+
+/* the front page backdrop, and finishing touches */
+.page body { background: url(/backdrop.svg) center bottom / cover no-repeat fixed, radial-gradient(ellipse at top, #2a2c31 0%, #121316 65%) fixed; }
+.home h2::before, .home h2::after { content: ''; display: inline-block; width: 70px; height: 2px; margin: 0 14px; vertical-align: middle; background: linear-gradient(90deg, transparent, #c9972c); }
+.home h2::after { transform: scaleX(-1); }
+.home .grid li { position: relative; transition: transform 0.15s, border-color 0.15s; }
+.home .grid li::after { content: ''; position: absolute; inset: 4px; border: 1px solid rgba(201, 151, 44, 0.22); border-radius: 3px; pointer-events: none; }
+.home .grid li:hover { transform: translateY(-3px); border-color: #f4cc55; }
+@media (prefers-reduced-motion: reduce) { .home .grid li { transition: none; } .home .grid li:hover { transform: none; } }

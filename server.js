@@ -158,6 +158,7 @@ const FILES = {
   '/home.js': [path.join(PUBLIC, 'home.js'), 'text/javascript'],
   '/claim.js': [path.join(PUBLIC, 'claim.js'), 'text/javascript'],
   '/sea.js': [path.join(PUBLIC, 'sea.js'), 'text/javascript'],
+  '/backdrop.svg': [path.join(PUBLIC, 'backdrop.svg'), 'image/svg+xml'],
   '/money.js': [path.join(PUBLIC, 'money.js'), 'text/javascript'],
   '/square.js': [path.join(PUBLIC, 'square.js'), 'text/javascript'],
   '/wallet.js': [path.join(PUBLIC, 'wallet.js'), 'text/javascript'],
