@@ -60,3 +60,13 @@ test('an ordered agent goes where it is told and stays on that job', () => {
   for (let now = 100; now < 600000; now += 1000) { sim.tick(now); places.add(a.at); }
   assert.deepStrictEqual([...places].sort(), ['farm', 'market']);   // farms, and carries the crops to market
 });
+
+test('the creator is the only King, and can be named after the realm is running', () => {
+  const sim = createSim();
+  sim.sync(['A', 'B'], 0);
+  sim.takeChanges();
+  sim.setKing('B');
+  assert.deepStrictEqual(sim.takeChanges().up.map((a) => [a.w, a.king]), [['B', 1]]);
+  sim.setKing('A');
+  assert.deepStrictEqual(sim.takeChanges().up.map((a) => [a.w, a.king]).sort(), [['A', 1], ['B', 0]]);
+});

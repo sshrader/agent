@@ -225,7 +225,14 @@ export function createScene(canvas, world, maxAgents = 5000) {
     boss: [new THREE.SphereGeometry(0.06, 6, 4), mat(0xe6c15a)],
     cape: [box3(0.42, 0.56, 0.04), mat(0x9c2f27)],
     crate: [box3(0.42, 0.32, 0.32), mat(0xb8834a)],
-    crown: [new THREE.CylinderGeometry(0.2, 0.15, 0.17, 5, 1, true), new THREE.MeshBasicMaterial({ color: 0xffcf4a, side: THREE.DoubleSide })],
+    // only the King wears these
+    crown: [new THREE.CylinderGeometry(0.25, 0.18, 0.3, 7, 1, true), new THREE.MeshBasicMaterial({ color: 0xffcf4a, side: THREE.DoubleSide })],
+    jewel: [new THREE.OctahedronGeometry(0.065), new THREE.MeshBasicMaterial({ color: 0xd8333f })],
+    robe: [new THREE.CylinderGeometry(0.27, 0.44, 0.62, 8), mat(0x5b2a86)],
+    collar: [new THREE.CylinderGeometry(0.24, 0.34, 0.14, 8), mat(0xf4efe2)],
+    beard: [new THREE.ConeGeometry(0.15, 0.34, 6), mat(0xc9c9c9)],
+    sceptre: [box3(0.05, 0.82, 0.05), mat(0xc9972c)],
+    orb: [new THREE.SphereGeometry(0.09, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffe08a })],
     beam: [new THREE.CylinderGeometry(0.45, 0.45, 5, 10, 1, true), new THREE.MeshBasicMaterial({ color: 0xffe9a8, transparent: true, opacity: 0.35, depthWrite: false, side: THREE.DoubleSide })]
   };
   // Legs and arms swing from their top end; tools are held near one end.
@@ -261,7 +268,7 @@ export function createScene(canvas, world, maxAgents = 5000) {
       const a = list[i], phase = t * 9 + a.id;
       const swing = a.walking ? Math.sin(phase) * 0.7 : 0;
       let armL = -swing, armR = swing, lean = 0, tool = false;
-      const fighting = a.anim === 'fight', chief = a.rank && a.rank <= 10;   // the ten biggest holders wear a crown and cape
+      const fighting = a.anim === 'fight', king = !!a.king, chief = a.rank && a.rank <= 10;   // the ten biggest holders wear a cape
       if (a.working) {
         const w = Math.sin(t * 5 + a.id);
         if (a.anim === 'swing') { armR = -1.5 + w * 0.9; tool = true; }
@@ -274,7 +281,7 @@ export function createScene(canvas, world, maxAgents = 5000) {
       if (a.carry) { armL = -1.4; armR = -1.4; }
       root.position.set(a.x, a.walking ? Math.abs(Math.sin(phase)) * 0.06 : 0, a.z);
       root.rotation.set(0, a.yaw, 0);
-      root.scale.setScalar(1.3 * (a.booting < 1 ? Math.max(0.01, a.booting) : 1));
+      root.scale.setScalar((king ? 2.1 : 1.3) * (a.booting < 1 ? Math.max(0.01, a.booting) : 1));
       root.updateMatrix();
       const hz = lean * 0.3;   // how far the head and shoulders lean forward
       put('tunic', i, 0, 0.57, 0, lean);
@@ -300,16 +307,23 @@ export function createScene(canvas, world, maxAgents = 5000) {
       } else none(i, 'handle', 'blade');
 
       // Each wallet keeps the same headgear; anyone fighting puts on a helmet.
-      const hat = chief ? -1 : fighting ? HATS.helm : (a.hue >> 2) % 4;
+      const hat = king ? -1 : fighting ? HATS.helm : (a.hue >> 2) % 4;
       if (hat === HATS.hood) put('hood', i, 0, 1.24, hz - 0.03, -0.12); else none(i, 'hood');
       if (hat === HATS.straw) { put('brim', i, 0, 1.17, hz); put('straw', i, 0, 1.28, hz); } else none(i, 'brim', 'straw');
       if (hat === HATS.helm) { put('helm', i, 0, 1.11, hz); put('nose', i, 0, 1.07, 0.18 + hz); } else none(i, 'helm', 'nose');
       if (hat === HATS.cap) { put('cap', i, 0, 1.2, hz); put('feather', i, 0.13, 1.34, hz - 0.05, -0.4); } else none(i, 'cap', 'feather');
-      if (chief) { put('crown', i, 0, 1.22, hz); put('cape', i, 0, 0.62, -0.27, 0.18 + Math.abs(swing) * 0.4); } else none(i, 'crown', 'cape');
+      if (chief || king) put('cape', i, 0, 0.62, king ? -0.36 : -0.27, 0.18 + Math.abs(swing) * 0.4); else none(i, 'cape');
+      if (king) {
+        put('robe', i, 0, 0.5, 0, lean); put('collar', i, 0, 0.85, hz, lean);
+        put('beard', i, 0, 0.78, 0.2 + hz, Math.PI);   // point downwards
+        put('crown', i, 0, 1.29, hz); put('jewel', i, 0, 1.29, 0.23 + hz);
+        if (!fighting && !a.carry) { const [x, y, z] = hand(-1, armL); put('sceptre', i, x, y + 0.14, z + 0.08); put('orb', i, x, y + 0.6, z + 0.08); } else none(i, 'sceptre', 'orb');
+      } else none(i, 'robe', 'collar', 'beard', 'crown', 'jewel', 'sceptre', 'orb');
 
       if (a.carry) put('crate', i, 0, 0.62, 0.4); else none(i, 'crate');
       if (a.booting < 1) put('beam', i, 0, 2.5, 0); else none(i, 'beam');
       tint.setHSL(a.hue / 360, 0.5, 0.45);
+      if (king) tint.setHex(0x5b2a86);   // royal purple
       for (const k of ['tunic', 'armL', 'armR', 'hood', 'cap', 'shield']) meshes[k].setColorAt(i, tint);
       tint.setHex(SKIN[a.id % SKIN.length]); meshes.head.setColorAt(i, tint);
       tint.setHex(HAIR[(a.id * 7 + a.hue) % HAIR.length]); meshes.hair.setColorAt(i, tint);
@@ -433,7 +447,7 @@ export function createScene(canvas, world, maxAgents = 5000) {
   function follow(a, t) {
     marker.visible = !!a;
     if (!a) return;
-    marker.position.set(a.x, 2 + Math.sin(t * 4) * 0.1, a.z);
+    marker.position.set(a.x, (a.king ? 3.6 : 2) + Math.sin(t * 4) * 0.1, a.z);
     const dx = (a.x - controls.target.x) * 0.08, dz = (a.z - controls.target.z) * 0.08;
     controls.target.x += dx; controls.target.z += dz;
     camera.position.x += dx; camera.position.z += dz;

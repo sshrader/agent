@@ -60,6 +60,7 @@ function start(config) {
   const map = old ? null : createMap(config.ca);
   const coin = old || createCoin({ map, router: createRouter(map), maxAgents: MAX_AGENTS, records: recordsFrom(saved.records[config.ca]), town: saved.towns[config.ca] });
   coin.config = config;
+  coin.sim.setKing(config.creator);
   coin.viewers = coin.viewers || new Set();
   coin.status = { holders: null, error: null };
   if (demo) {
@@ -227,6 +228,9 @@ async function addCoin(body) {
     minHold: clean(body.minHold, 30) || (known && known.config.minHold) || '0',
     addedAt: (known && known.config.addedAt) || Date.now()
   });
+  const creator = clean(body.creator, 60);
+  if (creator && !CA_RE.test(creator)) throw new Error('The creator wallet is not a Solana address.');
+  if (creator) config.creator = creator;
   toUnits(config.minHold, 0);
   const logo = body.image ? String(body.image) : '';
   const { url, cluster } = rpcFor(env, chosen);

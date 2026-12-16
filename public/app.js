@@ -208,7 +208,9 @@ function drawLabels() {
   label(0, 6, 0, 'Arrivals', 'place');
   label(world.hill.x, 8, world.hill.z, 'Castle', 'place');
   const me = agents.get(followId);
-  if (me) label(me.x, 2.6, me.z, me.n + ' · ' + activity(me), 'me');
+  if (me) label(me.x, me.king ? 4.3 : 2.6, me.z, (me.king ? 'King ' : '') + me.n + ' · ' + activity(me), 'me');
+  const king = Array.from(agents.values()).find((a) => a.king);
+  if (king && king !== me) label(king.x, 3.4, king.z, 'King ' + king.n, 'place');
   const hover = hoverAt && nearestToPointer(hoverAt[0], hoverAt[1], 24);
   if (hover && hover !== me) label(hover.x, 1.7, hover.z, hover.n + ' · ' + activity(hover), '');
   if (scene.camera.position.distanceTo(scene.controls.target) < 28) {
@@ -316,7 +318,7 @@ async function start() {
     drawLabels();
     if (me && ms - lastText > 300) {
       lastText = ms;
-      $('cName').textContent = me.n;
+      $('cName').textContent = (me.king ? 'King ' : '') + me.n;
       $('cAct').textContent = activity(me);
       $('cAddr').textContent = me.w;
       $('cHold').textContent = me.rank ? `Holds ${amount(me.bal)} ${world.symbol} (${percent(me.pct)} of supply), #${me.rank} holder` : '';

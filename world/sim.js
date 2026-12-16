@@ -106,6 +106,15 @@ function createSim(opts = {}) {
     }
   }
 
+  // The coin's creator is King of the realm for as long as they hold.
+  let king = null;
+  function setKing(wallet) {
+    if (wallet === king) return;
+    const before = agents.get(king);
+    king = wallet || null;
+    for (const a of [before, agents.get(king)]) if (a) changed.add(a);
+  }
+
   // An owner's order. Fighters finish the raid first.
   function setTask(address, task, now = Date.now()) {
     const a = agents.get(address);
@@ -222,7 +231,7 @@ function createSim(opts = {}) {
     }
   }
 
-  const view = (a) => ({ id: a.id, w: a.w, n: a.n, hue: a.hue, spd: a.spd, born: a.born, p: a.path, t0: a.t0, st: a.at, act: a.act, anim: a.anim, carry: a.carry, done: a.done, face: a.face, kills: a.kills, bal: a.bal, pct: a.pct, rank: a.rank, task: a.task });
+  const view = (a) => ({ id: a.id, w: a.w, n: a.n, hue: a.hue, spd: a.spd, born: a.born, p: a.path, t0: a.t0, st: a.at, act: a.act, anim: a.anim, carry: a.carry, done: a.done, face: a.face, kills: a.kills, bal: a.bal, pct: a.pct, rank: a.rank, task: a.task, king: a.w === king ? 1 : 0 });
   function takeChanges() {
     const built = town.takeDirty();
     if (!changed.size && !gone.length && !feed.length && !held.size && !built.length && !events.length) return null;
@@ -238,7 +247,7 @@ function createSim(opts = {}) {
     };
   }
   const realm = () => ({ progress: town.progress.map((p) => +p.toFixed(3)), summary: town.summary(), raid: raidView() });
-  return { sync, setHoldings, setTask, tick, startRaid, realm, town, raid: () => raid, takeChanges, snapshot, worldInfo, agents, map, router };
+  return { sync, setHoldings, setTask, setKing, tick, startRaid, realm, town, raid: () => raid, takeChanges, snapshot, worldInfo, agents, map, router };
 }
 
 module.exports = { createSim };
