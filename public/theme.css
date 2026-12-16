@@ -1,15 +1,15 @@
 /* The medieval look: carved wood, gold trim and stone lettering. */
 @import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@600;900&display=swap');
-:root { --bg: #0a1222; --panel: rgba(19, 31, 55, 0.93); --line: #8a6b2a; --fg: #f1ead6; --muted: #a9b6d0; --accent: #f4cc55;
-  --title: 'Cinzel', 'Trajan Pro', Georgia, serif; --wood: linear-gradient(#1b2a48, #111c33); }
+:root { --bg: #121316; --panel: rgba(32, 33, 37, 0.94); --line: #8a6b2a; --fg: #f1ead6; --muted: #b3b2ae; --accent: #f4cc55;
+  --title: 'Cinzel', 'Trajan Pro', Georgia, serif; --wood: linear-gradient(#27282d, #1b1c20); }
 h1, h2, h3, .label.place { font-family: var(--title); letter-spacing: 0.03em; }
-.panel { border: 2px solid var(--line); border-radius: 6px; box-shadow: 0 0 0 3px #060b16, 0 10px 30px rgba(0, 0, 0, 0.45); }
-input { background: #0a1120; border-color: #46587f; border-radius: 4px; }
+.panel { border: 2px solid var(--line); border-radius: 6px; box-shadow: 0 0 0 3px #0a0a0c, 0 10px 30px rgba(0, 0, 0, 0.45); }
+input { background: #111215; border-color: #56575e; border-radius: 4px; }
 button { background: var(--wood); border-color: var(--line); border-radius: 4px; color: var(--fg); }
-button[aria-pressed="true"] { background: #2f4470; border-color: var(--accent); }
-#rows button:hover { background: #283a61; }
-.label { background: rgba(12, 20, 38, 0.88); border-color: var(--line); border-radius: 4px; }
-.label.me { background: #283a61; }
+button[aria-pressed="true"] { background: #46474f; border-color: var(--accent); }
+#rows button:hover { background: #3a3b42; }
+.label { background: rgba(20, 21, 24, 0.88); border-color: var(--line); border-radius: 4px; }
+.label.me { background: #3a3b42; }
 .gold { display: inline-block; text-align: center; min-height: 44px; padding: 0 22px; font: 900 15px/40px var(--title); text-decoration: none; cursor: pointer;
   color: #2a1a05; background: linear-gradient(#ffe39a, #c9972c); border: 2px solid #fff0bd; border-radius: 4px; }
 .page a.gold, button.gold { color: #2a1a05; }
@@ -25,19 +25,19 @@ button.gold { background: linear-gradient(#ffe39a, #c9972c); border-color: #fff0
 .embed .panel, .embed #mute, .embed #raid, .embed #labels { display: none !important; }
 
 /* front page and admin */
-.page body { background: radial-gradient(ellipse at top, #1f3d66 0%, #0a1222 65%) fixed; }
-.page li, .page form, .box { background: var(--wood); border: 2px solid var(--line); border-radius: 6px; box-shadow: 0 0 0 3px #060b16; }
+.page body { background: radial-gradient(ellipse at top, #2a2c31 0%, #121316 65%) fixed; }
+.page li, .page form, .box { background: var(--wood); border: 2px solid var(--line); border-radius: 6px; box-shadow: 0 0 0 3px #0a0a0c; }
 .home main { max-width: 1040px; }
 .hero { text-align: center; }
 .hero svg { width: 130px; }
 .hero h1 { font-size: clamp(38px, 9vw, 72px); line-height: 1.05; font-weight: 900; text-transform: uppercase; margin: 0;
-  background: linear-gradient(#fff3c4, #e6b83e 55%, #9a6d17); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 4px 0 #04070f); }
+  background: linear-gradient(#fff3c4, #e6b83e 55%, #9a6d17); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 4px 0 #060607); }
 .hero p { font-size: 17px; }
 .home h2 { text-align: center; font-size: 24px; margin: 40px 0 16px; color: var(--accent); }
 .preview { position: relative; margin-top: 24px; height: min(56vw, 440px); min-height: 260px; overflow: hidden; }
 .preview[hidden] { display: none; }
 .preview iframe { width: 100%; height: 100%; border: 0; pointer-events: none; display: block; }
-.preview .bar { position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; padding: 12px 16px; background: linear-gradient(transparent, rgba(6, 10, 20, 0.92) 40%); }
+.preview .bar { position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; padding: 12px 16px; background: linear-gradient(transparent, rgba(10, 10, 12, 0.92) 40%); }
 .preview .bar strong { font: 900 20px var(--title); }
 .page form.find { margin-top: 0; }
 .find .row { flex-wrap: wrap; }
@@ -68,7 +68,7 @@ button.gold { background: linear-gradient(#ffe39a, #c9972c); border-color: #fff0
 /* coin launcher */
 .launch fieldset { border: 0; margin: 0; padding: 0; display: grid; gap: 12px; }
 .launch label { display: grid; gap: 4px; font-size: 14px; }
-.launch input, .launch textarea, .launch select { font: inherit; width: 100%; box-sizing: border-box; padding: 9px 10px; border-radius: 6px; border: 1px solid #8a6a2f; background: #0c1528; color: #f4e7c5; }
+.launch input, .launch textarea, .launch select { font: inherit; width: 100%; box-sizing: border-box; padding: 9px 10px; border-radius: 6px; border: 1px solid #8a6a2f; background: #141518; color: #f4e7c5; }
 .launch input[type=file] { padding: 6px; }
 .launch .two { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
 .launch .net { margin-top: 0; font-weight: 600; }
@@ -87,7 +87,7 @@ button.gold { background: linear-gradient(#ffe39a, #c9972c); border-color: #fff0
 #claim, #orders { display: grid; gap: 6px; }
 #claim { margin-bottom: 10px; }
 #claim[hidden], #orders[hidden], #claimMsg[hidden] { display: none; }
-#claim select { font: inherit; padding: 7px; border-radius: 6px; border: 1px solid #8a6a2f; background: #0c1528; color: #f4e7c5; max-width: 100%; }
+#claim select { font: inherit; padding: 7px; border-radius: 6px; border: 1px solid #8a6a2f; background: #141518; color: #f4e7c5; max-width: 100%; }
 #claimMsg { margin: 0; font-size: 13px; }
 
 /* front page: menu on the left, one page at a time */
@@ -95,7 +95,7 @@ button.gold { background: linear-gradient(#ffe39a, #c9972c); border-color: #fff0
 .side { position: sticky; top: 0; box-sizing: border-box; flex: 0 0 210px; height: 100vh; display: flex; flex-direction: column; gap: 6px; padding: 20px 12px; background: var(--wood); border-right: 2px solid var(--line); }
 .page .side a { text-decoration: none; padding: 10px 12px; border-radius: 6px; border: 1px solid transparent; color: #f4e7c5; }
 .page .side a:hover { border-color: var(--line); }
-.page .side a[aria-current] { background: #0c1528; border-color: var(--line); color: var(--accent); font-weight: 700; }
+.page .side a[aria-current] { background: #141518; border-color: var(--line); color: var(--accent); font-weight: 700; }
 .page .side a.brand { font: 900 20px var(--title); color: var(--accent); text-transform: uppercase; margin-bottom: 12px; }
 .side button { margin-top: auto; }
 .home main { flex: 1; min-width: 0; box-sizing: border-box; }
@@ -112,7 +112,7 @@ button.gold { background: linear-gradient(#ffe39a, #c9972c); border-color: #fff0
 .home section[data-page="realms"] > h2 { margin-top: 22px; }
 
 /* the bar across the top of a realm */
-#bar { position: fixed; z-index: 3; top: 0; left: 0; right: 0; height: 46px; box-sizing: border-box; display: flex; align-items: center; gap: 16px; padding: 0 14px; background: rgba(15, 25, 46, 0.96); border-bottom: 2px solid var(--line); }
+#bar { position: fixed; z-index: 3; top: 0; left: 0; right: 0; height: 46px; box-sizing: border-box; display: flex; align-items: center; gap: 16px; padding: 0 14px; background: rgba(28, 29, 33, 0.96); border-bottom: 2px solid var(--line); }
 #bar a { color: #f4e7c5; text-decoration: none; }
 #bar .back { border: 1px solid #c9972c; border-radius: 6px; padding: 6px 12px; font-weight: 700; color: var(--accent); }
 #bar .brand { font: 900 17px var(--title); color: var(--accent); text-transform: uppercase; margin-right: auto; white-space: nowrap; }
@@ -136,5 +136,5 @@ button.gold { background: linear-gradient(#ffe39a, #c9972c); border-color: #fff0
 /* the founding coin, ahead of the rest */
 .founding[hidden], #realmsTitle[hidden], #coins[hidden] { display: none; }
 .home ul.grid#founder { grid-template-columns: minmax(0, 420px); justify-content: center; }
-#founder li { border-color: #ffd96b; box-shadow: 0 0 0 3px #060b16, 0 0 28px rgba(255, 217, 107, 0.35); }
+#founder li { border-color: #ffd96b; box-shadow: 0 0 0 3px #0a0a0c, 0 0 28px rgba(255, 217, 107, 0.35); }
 .founding .preview { margin-bottom: 28px; }
