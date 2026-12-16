@@ -38,13 +38,16 @@ function createSim(opts = {}) {
       spd: +(2.8 + own() * 1).toFixed(2), boost: 0,
       born: now, path: [at], t0: now, end: now + BOOT_MS, at: null, act: 'Arriving', anim: 'idle', carry: 0,
       done: opts.crates ? opts.crates(address) : 0, bal: 0, pct: 0, rank: 0,
-      face: null, site: -1, arrive: 0, foe: 0, kills: opts.kills ? opts.kills(address) : 0
+      task: validTask(opts.task && opts.task(address)) || '', face: null, site: -1, arrive: 0, foe: 0, kills: opts.kills ? opts.kills(address) : 0
     };
     agents.set(address, a);
     changed.add(a);
     log(a, 'joined the realm', now);
     return a;
   }
+
+  // What an owner can order: '' (wander freely), 'build', or a station.
+  function validTask(t) { return t === '' || t === 'build' || map.stations.some((s) => s.id === t) ? t : null; }
 
   function walk(a, to, now) {
     const from = a.path[a.path.length - 1];
@@ -70,16 +73,18 @@ function createSim(opts = {}) {
 
   function plan(a, now) {
     leaveSite(a);
-    if (!a.carry && rnd() < 0.35 && build(a, now)) { changed.add(a); return; }
+    // With nothing left to build, a builder wanders like everyone else.
+    if (!a.carry && (a.task === 'build' || (!a.task && rnd() < 0.35)) && build(a, now)) { changed.add(a); return; }
+    const ordered = a.task && a.task !== 'build' ? station(a.task) : null;
     const here = a.at && station(a.at);
-    if (here && here.load && !a.carry && rnd() < 0.45) {       // carry what was gathered to the market
+    if (here && here.load && !a.carry && (!ordered || ordered === here) && rnd() < 0.45) {       // carry what was gathered to the market
       const market = station('market');
       a.carry = 1; a.act = here.load + ' to the Market'; a.anim = 'idle'; a.at = market.id; a.face = null;
       a.end = now + walk(a, router.spot(market, rnd), now) + 2000;
     } else {
       if (a.carry) { a.done++; if (opts.onDeliver) opts.onDeliver(a.w, a.done); log(a, 'delivered a crate to the Market', now); a.carry = 0; }
-      let next = rnd() < 0.45 ? station(a.fav) : map.stations[(rnd() * map.stations.length) | 0];
-      if (next.id === a.at) next = map.stations[(map.stations.indexOf(next) + 1) % map.stations.length];
+      let next = ordered || (rnd() < 0.45 ? station(a.fav) : map.stations[(rnd() * map.stations.length) | 0]);
+      if (!ordered && next.id === a.at) next = map.stations[(map.stations.indexOf(next) + 1) % map.stations.length];
       a.at = next.id; a.act = next.acts[(rnd() * next.acts.length) | 0]; a.anim = next.anim;
       a.face = next.anim === 'cast' ? null : [next.building.x, next.building.z];
       a.end = now + walk(a, router.spot(next, rnd), now) + 8000 + rnd() * 16000;
@@ -99,6 +104,20 @@ function createSim(opts = {}) {
       if (agents.size >= max) break;
       if (!agents.has(w)) add(w, now);
     }
+  }
+
+  // An owner's order. Fighters finish the raid first.
+  function setTask(address, task, now = Date.now()) {
+    const a = agents.get(address);
+    if (!a || validTask(task) === null) return false;
+    a.task = task;
+    if (!a.foe) {
+      const from = along(a.path, a.t0, a.spd, now);   // turn from wherever it is now
+      a.path = [[+from[0].toFixed(2), +from[1].toFixed(2)]]; a.at = null; a.carry = 0;
+      plan(a, now);
+    }
+    changed.add(a);
+    return true;
   }
 
   // What each wallet holds: its balance, share of supply and place among holders. Sent only when it changes.
@@ -203,7 +222,7 @@ function createSim(opts = {}) {
     }
   }
 
-  const view = (a) => ({ id: a.id, w: a.w, n: a.n, hue: a.hue, spd: a.spd, born: a.born, p: a.path, t0: a.t0, st: a.at, act: a.act, anim: a.anim, carry: a.carry, done: a.done, face: a.face, kills: a.kills, bal: a.bal, pct: a.pct, rank: a.rank });
+  const view = (a) => ({ id: a.id, w: a.w, n: a.n, hue: a.hue, spd: a.spd, born: a.born, p: a.path, t0: a.t0, st: a.at, act: a.act, anim: a.anim, carry: a.carry, done: a.done, face: a.face, kills: a.kills, bal: a.bal, pct: a.pct, rank: a.rank, task: a.task });
   function takeChanges() {
     const built = town.takeDirty();
     if (!changed.size && !gone.length && !feed.length && !held.size && !built.length && !events.length) return null;
@@ -215,11 +234,11 @@ function createSim(opts = {}) {
   function worldInfo() {
     return {
       size: map.size, ground: Buffer.from(map.ground).toString('base64'), decor: map.decor, portal: map.portal, plots: map.plots,
-      stations: map.stations.map((s) => ({ id: s.id, name: s.name, x: s.x, z: s.z, r: s.r, building: s.building }))
+      stations: map.stations.map((s) => ({ id: s.id, name: s.name, acts: s.acts[0], x: s.x, z: s.z, r: s.r, building: s.building }))
     };
   }
   const realm = () => ({ progress: town.progress.map((p) => +p.toFixed(3)), summary: town.summary(), raid: raidView() });
-  return { sync, setHoldings, tick, startRaid, realm, town, raid: () => raid, takeChanges, snapshot, worldInfo, agents, map, router };
+  return { sync, setHoldings, setTask, tick, startRaid, realm, town, raid: () => raid, takeChanges, snapshot, worldInfo, agents, map, router };
 }
 
 module.exports = { createSim };

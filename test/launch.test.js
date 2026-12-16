@@ -103,6 +103,22 @@ test('a devnet launch is listed beside a mainnet coin, each read from its own ne
     await new Promise((r) => setTimeout(r, 500));
     await check();
 
+    // The holder signs in and orders their own agent about.
+    const claim = async (p, body, token) => post('/api/claim/' + p, body, token);
+    const wallet = user.publicKey.toBase58(), { nonce, message } = (await claim('challenge', { wallet })).data;
+    const key = crypto.createPrivateKey({ key: Buffer.concat([Buffer.from('302e020100300506032b657004220420', 'hex'), Buffer.from(user.secretKey.slice(0, 32))]), format: 'der', type: 'pkcs8' });
+    const signature = crypto.sign(null, Buffer.from(message), key).toString('base64');
+    const session = (await claim('session', { wallet, nonce, signature })).data.token;
+    assert.strictEqual((await claim('session', { wallet, nonce, signature })).status, 401);   // a signature works once
+    assert.strictEqual((await post(`/api/coins/${mint}/task`, { task: 'farm' }, 'nope')).status, 401);
+    assert.strictEqual((await post(`/api/coins/${mint}/task`, { task: 'farm' }, session)).status, 200);
+    assert.strictEqual((await post(`/api/coins/${mint}/task`, { task: 'farm' }, session)).status, 429);
+    await new Promise((r) => setTimeout(r, 2100));
+    assert.strictEqual((await post(`/api/coins/${mint}/task`, { task: 'fly' }, session)).status, 409);
+    await new Promise((r) => setTimeout(r, 2100));
+    assert.strictEqual((await post(`/api/coins/${main}/task`, { task: 'farm' }, session)).status, 409);   // holds none of that coin
+    assert.strictEqual(JSON.parse(fs.readFileSync(path.join(dir, 'agent-world.json'))).records[mint][wallet][4], 'farm');
+
     const removed = await fetch(`${base}/api/admin/coins/${mint}?erase=1`, { method: 'DELETE', headers: { 'x-admin-token': 'pw' } });
     assert.strictEqual(removed.status, 200);
     assert.strictEqual((await fetch(base + new URL(saved.uri).pathname)).status, 404);

@@ -30,6 +30,15 @@
 </header>
 
 <section class="panel" id="finder">
+  <div id="claim" hidden>
+    <div id="orders" hidden>
+      <strong id="mine"></strong>
+      <label for="task">Its task</label>
+      <select id="task"></select>
+    </div>
+    <p id="claimMsg" role="status" hidden></p>
+    <button type="button" id="claimButton">Claim my agent</button>
+  </div>
   <form id="find">
     <label for="addr">Find your agent</label>
     <div class="row"><input id="addr" autocomplete="off" spellcheck="false" placeholder="Wallet address or agent name"><button>Find</button></div>

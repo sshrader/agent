@@ -12,7 +12,8 @@ function createCoin({ map, router, maxAgents, records = new Map(), town }) {
     kills: (w) => (records.get(w) || {}).kills || 0,
     onKill: (w, total) => { const r = records.get(w); if (r) r.kills = total; },
     crates: (w) => (records.get(w) || {}).crates || 0,
-    onDeliver: (w, total) => { const r = records.get(w); if (r) r.crates = total; }
+    onDeliver: (w, total) => { const r = records.get(w); if (r) r.crates = total; },
+    task: (w) => (records.get(w) || {}).task || ''
   });
 
   // list: every holder as { w, units }, biggest first. mint: { decimals, supply }.
@@ -39,6 +40,14 @@ function createCoin({ map, router, maxAgents, records = new Map(), town }) {
     if (lost >= 3 && lost >= before * 0.05) sim.startRaid(now);
   }
 
+  // Remembered with the holder's history, so it survives restarts.
+  function order(wallet, task, now) {
+    if (!sim.setTask(wallet, task, now)) return false;
+    const r = records.get(wallet);
+    if (r) r.task = task;
+    return true;
+  }
+
   function leaderboard(size = 25) {
     const rows = holders.map((h) => {
       const a = sim.agents.get(h.w), r = records.get(h.w);
@@ -53,7 +62,7 @@ function createCoin({ map, router, maxAgents, records = new Map(), town }) {
     };
   }
 
-  return { sim, records, update, leaderboard, count: () => holders.length };
+  return { sim, records, update, order, leaderboard, count: () => holders.length };
 }
 
 module.exports = { createCoin };

@@ -1,4 +1,5 @@
 // Connects to the shared world, plays back every agent's plan on the server clock, and runs the panels.
+import { setupClaim } from './claim.js';
 import { createScene } from './scene.js';
 
 const $ = (id) => document.getElementById(id);
@@ -83,6 +84,10 @@ function bears(now) {
   }
   return out;
 }
+
+let claim = null;
+const mineAgent = () => { const w = claim && claim.wallet(); return w ? Array.from(agents.values()).find((a) => a.w === w) || null : null; };
+const showMine = () => { if (claim) claim.show(mineAgent()); };
 
 $('raid').addEventListener('click', () => {
   const [bear] = bears(serverNow());
@@ -225,6 +230,7 @@ function connect() {
     agents.clear(); d.agents.forEach(upsert);
     setSummary(d.summary); built = d.progress; built.forEach((_, i) => drawTown(i)); setRaid(d.raid);
     $('conn').textContent = 'Live';
+    showMine();
     const wanted = decodeURIComponent((location.hash.match(/^#agent=(.+)$/) || [])[1] || '');
     if (wanted) findAgent(wanted);
   });
@@ -232,6 +238,7 @@ function connect() {
     syncClock(d.now); setCounts(d);
     d.up.forEach(upsert);
     d.gone.forEach((id) => agents.delete(id));
+    showMine();
     for (const [id, bal, pct, rank] of d.hold || []) { const a = agents.get(id); if (a) Object.assign(a, { bal, pct, rank }); }
     if (followId !== null && !agents.has(followId)) { followAgent(null); say('That agent left the realm because its holder sold.'); }
     addFeed(d.feed);
@@ -278,6 +285,13 @@ async function start() {
   });
   canvas.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') hoverAt = [e.clientX, e.clientY]; });
   canvas.addEventListener('pointerleave', () => { hoverAt = null; });
+  // The demo's holders are made up, so there is nothing to claim there.
+  if (!world.demo && !embed) claim = setupClaim({ ca: location.pathname.split('/')[2], stations: world.stations, onClaimed: (w) => {
+    const a = mineAgent();
+    showMine();
+    if (a) followAgent(a);
+    return !!a;
+  } });
   connect();
   // While the splash is up the camera circles the island.
   const circle = (on) => { scene.controls.autoRotate = on && !matchMedia('(prefers-reduced-motion: reduce)').matches; scene.controls.autoRotateSpeed = 0.8; };

@@ -13,6 +13,7 @@ const { LAYOUT } = require('./world/plots');
 const { demoHolders } = require('./world/holders');
 const { chainHolders, defaultCluster, readMint, readName, rpcFor, toUnits } = require('./world/chain-holders');
 const { createLaunchpad } = require('./world/launchpad');
+const { createClaims } = require('./world/claims');
 
 const env = process.env;
 const num = (v, def, lo, hi) => (v === undefined || v === '' || !Number.isFinite(Number(v)) ? def : Math.max(lo, Math.min(hi, Number(v))));
@@ -41,7 +42,7 @@ if (saved.layout !== LAYOUT) saved.towns = {};
 const coins = new Map();   // ca (or 'demo') -> running coin
 
 const clean = (v, max) => String(v || '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, max);
-const recordsFrom = (rows) => new Map(Object.entries(rows || {}).map(([w, [since, crates, gone, kills]]) => [w, { since, crates, gone, kills: kills || 0 }]));
+const recordsFrom = (rows) => new Map(Object.entries(rows || {}).map(([w, [since, crates, gone, kills, task]]) => [w, { since, crates, gone, kills: kills || 0, task: task || '' }]));
 
 const shortName = (ca) => ca.slice(0, 4) + '...' + ca.slice(-4);
 // A coin added without a name or ticker gets the ones stored on the chain.
@@ -110,7 +111,7 @@ function save() {
   for (const [ca, coin] of coins) {
     if (ca === 'demo') continue;
     list.push(coin.config);
-    records[ca] = Object.fromEntries(Array.from(coin.records, ([w, r]) => [w, [r.since, r.crates, r.gone, r.kills]]));
+    records[ca] = Object.fromEntries(Array.from(coin.records, ([w, r]) => [w, [r.since, r.crates, r.gone, r.kills, r.task || '']]));
     towns[ca] = coin.sim.town.progress.map((p) => +p.toFixed(3));
   }
   try { store.save({ coins: list, records, towns, layout: LAYOUT }); return true; } catch (e) { console.error('Could not save: ' + e.message); return false; }
@@ -153,6 +154,8 @@ const FILES = {
   '/app.js': [path.join(PUBLIC, 'app.js'), 'text/javascript'],
   '/scene.js': [path.join(PUBLIC, 'scene.js'), 'text/javascript'],
   '/home.js': [path.join(PUBLIC, 'home.js'), 'text/javascript'],
+  '/claim.js': [path.join(PUBLIC, 'claim.js'), 'text/javascript'],
+  '/wallet.js': [path.join(PUBLIC, 'wallet.js'), 'text/javascript'],
   '/launcher.js': [path.join(PUBLIC, 'launcher.js'), 'text/javascript'],
   '/launch-kit.js': [path.join(__dirname, 'dist', 'launch.js'), 'text/javascript'],
   '/admin.js': [path.join(PUBLIC, 'admin.js'), 'text/javascript'],
@@ -238,6 +241,7 @@ const launchpad = createLaunchpad({
   listed: (ca) => coins.has(ca),
   onListed: (coin) => { start(Object.assign({ minHold: '0', addedAt: Date.now() }, coin)); demoIfEmpty(); save(); }
 });
+const claims = createClaims({ siteName: SITE_NAME });
 // The site's own address, written into each new coin's metadata. Set PUBLIC_URL to fix it.
 function baseUrl(req) {
   if (env.PUBLIC_URL) return env.PUBLIC_URL.replace(/\/+$/, '');
@@ -257,6 +261,17 @@ async function launchApi(req, res, route) {
     if (!body || typeof body !== 'object') return json(req, res, 400, { error: 'Send a JSON object.' });
     const ip = clientIp(req), token = String(req.headers.authorization || '').replace(/^Bearer /, '');
     if (rpc) { const out = await launchpad.proxy(rpc[1], body, ip); return reply(req, res, out.status, 'application/json; charset=utf-8', out.text); }
+    if (route === '/api/claim/challenge') return json(req, res, 200, claims.challenge(body, ip));
+    if (route === '/api/claim/session') return json(req, res, 200, claims.session(body));
+    const order = route.match(/^\/api\/coins\/([A-Za-z0-9]{4,44})\/task$/);
+    if (order) {
+      const coin = coins.get(order[1]);
+      if (!coin) return json(req, res, 404, { error: 'No world for that coin.' });
+      const wallet = claims.order(token);   // only ever the signer's own agent
+      if (!coin.order(wallet, body.task)) return json(req, res, 409, { error: 'Your wallet has no agent here, or that is not a task.' });
+      save();
+      return json(req, res, 200, { ok: true });
+    }
     if (route === '/api/launch/challenge') return json(req, res, 200, launchpad.challenge(body, ip));
     if (route === '/api/launch/session') return json(req, res, 200, launchpad.session(body));
     if (route === '/api/launch/metadata') return json(req, res, 200, launchpad.metadata(body, token, ip, baseUrl(req)));
@@ -309,7 +324,7 @@ const server = http.createServer((req, res) => {
   res.setHeader('Referrer-Policy', 'no-referrer');
   const route = req.url.split('?')[0];
   if (route.startsWith('/api/admin/')) return admin(req, res, route);
-  if (req.method === 'POST' && (route.startsWith('/api/launch/') || route.startsWith('/api/rpc/'))) return launchApi(req, res, route);
+  if (req.method === 'POST' && /^\/api\/(launch|claim|rpc)\/|^\/api\/coins\/\w+\/task$/.test(route)) return launchApi(req, res, route);
   if (req.method !== 'GET' && req.method !== 'HEAD') return reply(req, res, 405, 'text/plain', 'Method not allowed');
   if (route === '/healthz') return json(req, res, 200, { ok: true, coins: coins.size, viewers: viewerCount() });
   if (route === '/api/launch/info') return json(req, res, 200, launchpad.info());

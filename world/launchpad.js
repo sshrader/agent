@@ -203,4 +203,4 @@ function createLaunchpad({ env, dataDir, siteName, room, listed, onListed }) {
   return { info, challenge, session, metadata, launched, proxy, erase, metaDir, imageDir };
 }
 
-module.exports = { createLaunchpad, poolFor, b58decode, PROGRAMS };
+module.exports = { createLaunchpad, poolFor, b58decode, signedBy, PROGRAMS };

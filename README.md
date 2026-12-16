@@ -47,6 +47,10 @@ A made-up demo world at `/c/demo` is shown only while there are no real coins.
 | `client/` | Browser side of the launch (from TechPad), bundled by `npm run build` |
 | `public/` | The pages |
 
+## Claiming your agent
+
+On a coin's page, **Claim my agent** has the wallet sign a free message (no transaction). The owner can then give their agent a task: wander freely, build the town, or work at one of the eight places. The choice is remembered while the wallet stays a holder. Fighters finish a raid before following a new order.
+
 ## Growing and defending
 
 - Holder count unlocks houses, towers, roads, windmills, barracks, a great hall, a castle (125) and a monument (400). 500 holders unlocks everything. Workers have to build them; progress is saved. What is built stays if holders leave.
@@ -111,5 +115,5 @@ Program-owned addresses (LaunchLab and Raydium pool vaults) get no agent; so nei
 
 ## Next steps
 
-1. **Claiming and share cards:** a holder signs a message to claim and rename their agent.
+1. **Share cards** and renaming for claimed agents.
 2. **Call it:** a button that prepares a callout for the holder to post, and a callers leaderboard.

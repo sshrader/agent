@@ -50,3 +50,13 @@ test('every station can be reached from the portal', () => {
     assert.ok(path, s.id);
   }
 });
+
+test('an ordered agent goes where it is told and stays on that job', () => {
+  const sim = createSim();
+  sim.sync(['A'], 0);
+  assert.strictEqual(sim.setTask('A', 'nowhere', 100), false);
+  assert.strictEqual(sim.setTask('A', 'farm', 100), true);
+  const a = sim.agents.get('A'), places = new Set();
+  for (let now = 100; now < 600000; now += 1000) { sim.tick(now); places.add(a.at); }
+  assert.deepStrictEqual([...places].sort(), ['farm', 'market']);   // farms, and carries the crops to market
+});

@@ -1,4 +1,6 @@
 // The "Launch a coin" form. The launch itself is built and checked by launch-kit.js, which loads only when it is needed.
+import { findWallet, connect, sign, NO_WALLET } from './wallet.js';
+
 const $ = (id) => document.getElementById(id);
 const form = $('launchForm'), log = $('log'), done = $('done');
 let info = null, image = null;
@@ -22,11 +24,6 @@ function step(label) {
   };
 }
 
-// The first wallet the browser offers. Each signs for itself; the site never sees a key.
-function findWallet() {
-  const w = [window.phantom?.solana, window.solflare, window.backpack, window.solana];
-  return w.find((p) => p && typeof p.signMessage === 'function' && typeof p.signAllTransactions === 'function') || null;
-}
 let kit = null;
 function loadKit() {
   kit = kit || new Promise((resolve, reject) => {
@@ -87,21 +84,20 @@ form.addEventListener('submit', async (event) => {
   const begin = (label) => (current = step(label));
   try {
     const wallet = findWallet();
-    if (!wallet) throw new Error('No Solana wallet found. Install Phantom or Solflare, or open this page inside the wallet app.');
+    if (!wallet) throw new Error(NO_WALLET);
+    if (typeof wallet.signAllTransactions !== 'function') throw new Error('This wallet cannot approve a launch. Use Phantom or Solflare.');
     if (!image) throw new Error('Choose an image.');
     const buy = Number(form.buy.value);
     if (!(buy >= 0 && buy <= info.maxBuy)) throw new Error('The first buy must be between 0 and ' + info.maxBuy + ' SOL.');
     const name = form.elements.name.value.trim(), symbol = form.symbol.value.trim();
 
     let s = begin('Connect wallet');
-    const connected = await wallet.connect();
-    const user = String((connected && connected.publicKey) || wallet.publicKey);
+    const user = await connect(wallet);
     s('ok', user.slice(0, 4) + '...' + user.slice(-4));
 
     s = begin('Sign in (free, sends nothing)');
     const { nonce, message } = await post('/api/launch/challenge', { wallet: user });
-    const signed = await wallet.signMessage(new TextEncoder().encode(message), 'utf8');
-    const signature = btoa(String.fromCharCode(...(signed.signature || signed)));
+    const signature = await sign(wallet, message);
     const { token } = await post('/api/launch/session', { wallet: user, nonce, signature });
     s('ok');
 
