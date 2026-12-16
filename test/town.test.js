@@ -59,3 +59,13 @@ test('a longboat raid sails in first, then is fought like any other', () => {
   assert.strictEqual(sim.realm().raid.boat.t1, raid.boat.t1);
   while (sim.raid()) sim.tick(t += 500);
 });
+
+test('one lone worker sees off a raid the King sends in good time', () => {
+  const sim = realm(1);
+  let t = 1e6;
+  assert.ok(sim.startRaid(t, 'bears', true));
+  const raid = sim.raid();
+  while (sim.raid()) sim.tick(t += 500);
+  assert.ok(raid.bears.every((b) => b.dead));
+  assert.ok(t - 1e6 < 45000, `took ${(t - 1e6) / 1000}s`);
+});

@@ -190,12 +190,14 @@ function createSim(opts = {}) {
 
   function fight(now, dt) {
     const fighters = Array.from(agents.values()).filter((a) => a.foe && now >= a.arrive).map((a) => ({ a, at: a.path[a.path.length - 1] }));
+    // In a tiny realm each worker hits harder, so a handful can still see off a raid.
+    const might = Math.max(1, Math.min(6, 8 / agents.size));
     const towers = map.plots.filter((p, i) => p.kind === 'tower' && town.progress[i] >= 1);
     for (const b of raid.bears) {
       if (b.dead || now < b.t0) continue;
       const [x, z] = along(b.p, b.t0, b.spd, now);
       const close = fighters.filter((f) => Math.hypot(f.at[0] - x, f.at[1] - z) <= REACH);
-      const hurt = Math.min(close.length, 4) + towers.filter((t) => Math.hypot(t.x - x, t.z - z) <= TOWER_REACH).length * TOWER_DAMAGE;
+      const hurt = Math.min(close.length, 4) * might + towers.filter((t) => Math.hypot(t.x - x, t.z - z) <= TOWER_REACH).length * TOWER_DAMAGE;
       b.hp -= hurt * dt;
       if (b.hp <= 0) {
         b.dead = true;
