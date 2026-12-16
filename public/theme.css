@@ -194,3 +194,12 @@ button.gold { background: linear-gradient(#ffe39a, #c9972c); border-color: #fff0
 .page .plat li { display: list-item; background: none; border: 0; box-shadow: none; padding: 0; margin: 0; }
 .plat li.err { color: #ff9b8a; } .plat li.ok { color: #b7e58a; } .plat li.warn { color: #ffd36e; }
 .plat a { color: #ffd36e; }
+
+/* creator fees */
+.fees ul { list-style: none; margin: 12px 0 0; padding: 0; }
+.fees li { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; padding: 8px 0; border-top: 1px solid rgba(255, 255, 255, .1); }
+.fees button:disabled { opacity: .45; }
+.box.fees { padding: 18px; }
+.box.fees ul li { background: none; border: 0; border-top: 1px solid rgba(255, 255, 255, .1); border-radius: 0; box-shadow: none; }
+.box.fees p.hint { margin-bottom: 0; }
+h2 + .fees, section[data-page="launch"] + section[data-page="launch"] h2 { margin-top: 28px; }

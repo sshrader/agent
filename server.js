@@ -160,6 +160,7 @@ const FILES = {
   '/claim.js': [path.join(PUBLIC, 'claim.js'), 'text/javascript'],
   '/sea.js': [path.join(PUBLIC, 'sea.js'), 'text/javascript'],
   '/backdrop.svg': [path.join(PUBLIC, 'backdrop.svg'), 'image/svg+xml'],
+  '/fees.js': [path.join(PUBLIC, 'fees.js'), 'text/javascript'],
   '/account.js': [path.join(PUBLIC, 'account.js'), 'text/javascript'],
   '/icon.png': [path.join(PUBLIC, 'icon.png'), 'image/png'],
   '/platform-admin.js': [path.join(PUBLIC, 'platform-admin.js'), 'text/javascript'],
@@ -201,7 +202,7 @@ function json(req, res, status, data) {
 }
 
 const coinSummary = ([ca, c]) => ({ ca, name: c.config.name, symbol: c.config.symbol, demo: ca === 'demo', founder: !!c.config.founder, pinned: ca === envCa,
-  cluster: c.config.cluster || null, image: c.config.image || null, launched: !!c.config.meta, market: market.get(ca), holders: c.status.holders, agents: c.sim.agents.size, error: c.status.error });
+  cluster: c.config.cluster || null, venue: c.config.venue || null, split: !!c.config.split, creator: c.config.creator || null, image: c.config.image || null, launched: !!c.config.meta, market: market.get(ca), holders: c.status.holders, agents: c.sim.agents.size, error: c.status.error });
 const worldFor = (ca, coin) => Object.assign(coin.sim.worldInfo(), {
   site: SITE_NAME, name: coin.config.name, symbol: coin.config.symbol, demo: ca === 'demo',
   token: ca === 'demo' ? null : { ca, cluster: coin.config.cluster }, image: coin.config.image || null, creator: coin.config.creator || null
@@ -258,7 +259,7 @@ const launchpad = createLaunchpad({
   onListed: (coin) => { start(Object.assign({ minHold: '0', addedAt: Date.now() }, coin)); demoIfEmpty(); save(); market.soon(); }
 });
 const claims = createClaims({ siteName: SITE_NAME });
-const market = createMarket({ env, list: () => Array.from(coins, ([ca, c]) => ({ ca, cluster: c.config.cluster })).filter((c) => c.ca !== 'demo') });
+const market = createMarket({ env, list: () => Array.from(coins, ([ca, c]) => ({ ca, cluster: c.config.cluster, venue: c.config.venue })).filter((c) => c.ca !== 'demo') });
 // The site's own address, written into each new coin's metadata. Set PUBLIC_URL to fix it.
 function baseUrl(req) {
   if (env.PUBLIC_URL) return env.PUBLIC_URL.replace(/\/+$/, '');

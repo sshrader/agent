@@ -64,6 +64,11 @@
           <label>Website (optional)<input name="website" maxlength="150" autocomplete="off" placeholder="https://"></label>
           <label>X link (optional)<input name="twitter" maxlength="150" autocomplete="off" placeholder="https://x.com/"></label>
         </div>
+        <label>Launch on<select name="venue">
+          <option value="launchlab">Raydium LaunchLab</option>
+          <option value="pump">pump.fun</option>
+        </select></label>
+        <p class="hint" id="venueNote"></p>
         <label>Your first buy, in SOL<input name="buy" type="number" min="0" step="0.01" value="0.1" required></label>
         <p class="hint">Your first buy gets you the first worker. About 0.03 SOL more covers network costs.</p>
         <label>After launch<select name="after">
@@ -76,6 +81,17 @@
       <ol class="log" id="log" role="status"></ol>
       <div class="found" id="done"></div>
     </form>
+  </section>
+
+  <section data-page="launch" hidden>
+    <h2>Your creator fees</h2>
+    <div class="box fees">
+      <p>Created a coin here? Connect that wallet to see the trade fees waiting for you.</p>
+      <button type="button" class="gold" id="feeCheck">Check my fees</button>
+      <ul id="feeRows"></ul>
+      <ol class="log" id="feeLog" role="status"></ol>
+      <p class="hint">Raydium LaunchLab fees can also be claimed on the Portfolio page at raydium.io.</p>
+    </div>
   </section>
 
   <section data-page="find" hidden>
@@ -102,6 +118,7 @@
 <script type="module" src="/account.js"></script>
 <script type="module" src="/home.js"></script>
 <script type="module" src="/launcher.js"></script>
+<script type="module" src="/fees.js"></script>
 <script type="module" src="/intro.js"></script>
 </body>
 </html>

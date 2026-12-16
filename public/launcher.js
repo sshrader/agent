@@ -13,11 +13,11 @@ const post = async (url, body, token) => {
   return data;
 };
 const link = (text, href) => { const a = document.createElement('a'); a.textContent = text; a.href = href; if (/^https:/.test(href)) { a.target = '_blank'; a.rel = 'noopener'; } return a; };
-// One line in the launch log. Returns the function that reports how it ended.
-function step(label) {
+// One line in a log. Returns the function that reports how it ended.
+export function step(label, to = log) {
   const li = document.createElement('li');
   li.textContent = label;
-  log.append(li);
+  to.append(li);
   return (status, detail, href) => {
     li.className = status;
     li.textContent = label + (detail ? ': ' + detail : '');
@@ -26,7 +26,7 @@ function step(label) {
 }
 
 let kit = null;
-function loadKit() {
+export function loadKit() {
   kit = kit || new Promise((resolve, reject) => {
     const s = document.createElement('script');
     s.src = '/launch-kit.js';
@@ -56,22 +56,39 @@ function waitingTab() {
   return tab;
 }
 
+const PUMP_PAGE = 'https://pump.fun/coin/';
+// A pump.fun coin whose fee split did not go through cannot be listed until it has one. This sends it again.
+function splitButton(result, token, after, user, wallet) {
+  const add = document.createElement('button');
+  add.type = 'button'; add.className = 'gold'; add.textContent = 'Add the fee split';
+  add.addEventListener('click', async () => {
+    add.disabled = true;
+    try {
+      result.splitSignature = await (await loadKit()).addPumpSplit({ cluster: info.cluster, wallet, user, platform: info.pump, mint: result.mint }, step);
+      await list(result, token, after);
+    } catch (e) { add.disabled = false; step(e.message || String(e))('err'); }
+  });
+  return add;
+}
+
 // Asks the server to list a launched coin, with a button to try again if the network is slow to show it.
-async function list(result, token, after) {
+async function list(result, token, after, retry) {
   const s = step('Open the realm');
   done.replaceChildren();
   try {
-    await post('/api/launch/listed', { mint: result.mint, signature: result.signature }, token);
+    await post('/api/launch/listed', { mint: result.mint, signature: result.signature, splitSignature: result.splitSignature }, token);
     s('ok', 'Your realm is open');
     done.append(link('Enter your realm', '/c/' + result.mint));
     if (info.cluster === 'mainnet') done.append(link('Open in GMGN', GMGN + result.mint));
+    if (info.cluster === 'mainnet' && result.venue === 'pump') done.append(link('Open on pump.fun', PUMP_PAGE + result.mint));
     if (after === 'realm') location.assign('/c/' + result.mint);
   } catch (e) {
     s('err', e.message);
     const again = document.createElement('button');
     again.type = 'button'; again.className = 'gold'; again.textContent = 'List my coin';
-    again.addEventListener('click', () => { again.disabled = true; list(result, token, after); });
+    again.addEventListener('click', () => { again.disabled = true; list(result, token, after, retry); });
     done.append('Coin address: ' + result.mint + ' ', again);
+    if (retry) done.append(retry);
   }
 }
 
@@ -109,16 +126,17 @@ form.addEventListener('submit', async (event) => {
 
     const LaunchKit = await loadKit();
     window.LAUNCH_DEVNET_PROXY = info.devnetProxy;
-    const [result] = await LaunchKit.launchBatch({
-      cluster: info.cluster, wallet, user, programId: info.program, platformId: info.platformId,
-      coins: [{ id, name, symbol, uri, buySol: buy }]
-    }, begin);
+    const venue = form.elements.venue.value, coins = [{ id, name, symbol, uri, buySol: buy }];
+    const [result] = venue === 'pump'
+      ? await LaunchKit.launchPumpBatch({ cluster: info.cluster, wallet, user, platform: info.pump, coins }, begin)
+      : await LaunchKit.launchBatch({ cluster: info.cluster, wallet, user, programId: info.program, platformId: info.platformId, coins }, begin);
+    result.venue = venue;
     if (result.ok && tab && !tab.closed) {
       try { tab.opener = null; } catch (e) { /* already cut */ }
       tab.location.href = GMGN + result.mint;
       tab = null;
     }
-    if (result.ok || result.unknown) await list(result, token, after);
+    if (result.ok || result.unknown) await list(result, token, after, result.splitError ? splitButton(result, token, after, user, wallet) : null);
   } catch (e) {
     console.error(e);
     const text = e && e.code === 4001 ? 'You declined the request.' : (e && e.message) || String(e);
@@ -145,5 +163,14 @@ form.addEventListener('submit', async (event) => {
     gmgn.textContent += ' (mainnet only)';
   }
   form.buy.max = info.maxBuy;
+  const pick = form.elements.venue, note = () => {
+    const share = info.pump ? info.pump.bps / 100 : 0;
+    $('venueNote').textContent = pick.value === 'pump'
+      ? `pump.fun: you keep ${100 - share}% of your coin's creator fees and this site gets ${share}%. Your wallet's first pump.fun launch asks for an extra approval or two.`
+      : '';
+  };
+  if (!info.pump) { const o = pick.querySelector('[value="pump"]'); o.disabled = true; o.textContent += ' (not set up yet)'; }
+  pick.addEventListener('change', note);
+  note();
   $('fields').disabled = false;
 })();

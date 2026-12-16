@@ -9,6 +9,8 @@ import { vaultPair, withUpgradedVaults } from './vaults.js';
 import { signInTime, explorerTx, message, open, phase, sendAndPoll } from './common.js';
 
 export { createPlatform, claimPlatformFees } from './platform.js';
+export { creatorFees, claimCreatorFees } from './fees.js';
+export { launchPumpBatch, addPumpSplit, pumpCoinFees, payOutPumpFees, pumpCreatorFees, claimPumpCreatorFees } from './pump.js';
 
 const COST_PER_COIN = 0.03; // rough rent and network fees for one launch, in SOL
 

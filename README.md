@@ -79,6 +79,14 @@ The wallet that created a coin can send a bear pack or a longboat of raiders at 
 
 Without a platform of its own the site launches on Raydium's and earns no platform fee. On `/admin`, under **LaunchLab platform**, choose the network, connect the wallet that should own it and press **Create platform**, then set the address it shows as `PLATFORM_ID` (devnet: `DEVNET_PLATFORM_ID`). A wallet can own one platform per network. **Claim platform fees** sends what has built up to that wallet. Set `PUBLIC_URL` first: the site's address and icon are stored with the platform.
 
+## pump.fun
+
+Set `PLATFORM_WALLET` and the launch form offers pump.fun beside Raydium LaunchLab. pump.fun has no platform fee, so each launch splits the coin's creator fees on-chain: the launcher keeps the rest and `PLATFORM_WALLET` gets `PUMP_PLATFORM_BPS` (default 100, which is 1% of the creator fees; at most 1000). Coins launched by `PLATFORM_WALLET` itself have no split. A wallet's first pump.fun launch builds an address lookup table, which takes an extra approval or two. The pump.fun code is taken from TechPad.
+
+## Creator fees
+
+Under **Launch a coin**, **Check my fees** shows what a creator has waiting and claims it. LaunchLab fees come from one vault for all of a wallet's LaunchLab coins (they exist only if the platform's creator fee is above 0%). A split pump.fun coin has its own vault, and **Pay out** sends each side its part. LaunchLab creators can also claim on the Portfolio page at raydium.io.
+
 ## Market cap
 
 Shown on each realm and its card. Mainnet coins are read from [DexScreener](https://dexscreener.com), in dollars. Devnet coins, and mainnet coins it does not list yet, are priced from their LaunchLab pool while on the bonding curve. `MARKET=off` turns it off.

@@ -1,9 +1,9 @@
 'use strict';
 // Market caps. Mainnet coins are looked up on DexScreener, in dollars. A coin it does not list, including every devnet
-// coin, is priced from its Raydium LaunchLab pool while it is still on the bonding curve, in SOL.
+// coin, is priced from its Raydium LaunchLab or pump.fun bonding curve while it is still on it, in SOL.
 const { PublicKey } = require('@solana/web3.js');
 const { call, rpcFor } = require('./chain-holders');
-const { poolFor, PROGRAMS } = require('./launchpad');
+const { poolFor, curveFor, PUMP, PROGRAMS } = require('./launchpad');
 
 const SOL = 'So11111111111111111111111111111111111111112';
 const STALE_MS = 10 * 60000;
@@ -15,6 +15,14 @@ function curveCap(pool) {
   if (!(left > 0 && raised > 0)) return null;
   // lamports per smallest coin unit, times every coin there is
   return (raised / left) * (Number(pool.supply) / 1e9);
+}
+
+// The same for a pump.fun bonding curve account: virtual coin and SOL reserves, the coin supply, and whether it has left the curve.
+function pumpCap(data) {
+  if (data.length < 49 || data[48]) return null;
+  const at = (i) => Number(data.readBigUInt64LE(i));
+  const coins = at(8), sol = at(16), supply = at(40);
+  return coins > 0 && sol > 0 ? (sol / coins) * (supply / 1e9) : null;
 }
 
 // The most liquid pair a token is the base of.
@@ -39,11 +47,12 @@ function createMarket({ env, list, everyMs = 45000 }) {
     const { url } = rpcFor(env, cluster);
     for (let i = 0; i < coins.length; i += 100) {
       const part = coins.slice(i, i + 100);
-      const res = await call(url, 'getMultipleAccounts', [part.map((c) => poolFor(c.ca, PROGRAMS[cluster])), { encoding: 'base64' }]);
+      const res = await call(url, 'getMultipleAccounts', [part.map((c) => (c.venue === 'pump' ? curveFor(c.ca) : poolFor(c.ca, PROGRAMS[cluster]))), { encoding: 'base64' }]);
       part.forEach((c, n) => {
         const account = res && res.value && res.value[n];
-        if (!account || account.owner !== PROGRAMS[cluster]) return;
-        const cap = curveCap(LaunchpadPool.decode(Buffer.from(account.data[0], 'base64')));
+        if (!account || account.owner !== (c.venue === 'pump' ? PUMP : PROGRAMS[cluster])) return;
+        const data = Buffer.from(account.data[0], 'base64');
+        const cap = c.venue === 'pump' ? pumpCap(data) : curveCap(LaunchpadPool.decode(data));
         if (cap === null) return;
         if (cluster === 'devnet') set(c.ca, cap, 'SOL');
         else if (solUsd) set(c.ca, cap * solUsd, 'USD');
@@ -92,4 +101,4 @@ function createMarket({ env, list, everyMs = 45000 }) {
   };
 }
 
-module.exports = { createMarket, curveCap };
+module.exports = { createMarket, curveCap, pumpCap };

@@ -1,6 +1,6 @@
 'use strict';
 // The server side of the coin launcher. A launcher signs a free message, uploads the coin's image and details, then their
-// own wallet launches it on Raydium LaunchLab. The launch is read from the chain before the coin is listed.
+// own wallet launches it on Raydium LaunchLab or pump.fun. The launch is read from the chain before the coin is listed.
 // The server holds no keys and never signs or sends a launch.
 const fs = require('fs');
 const path = require('path');
@@ -11,6 +11,10 @@ const { call, rpcFor } = require('./chain-holders');
 const PROGRAMS = { mainnet: 'LanMV9sAd7wArD4vJFi2qDdfnVhFxYSUg6eADduJ3uj', devnet: 'DRay6fNdQ5J82H7xV6uq2aV3mNrUZ1J4PgSKsWgptcm6' };
 // Raydium's own platform accounts. Used until the site has its own (PLATFORM_ID or DEVNET_PLATFORM_ID).
 const RAYDIUM_PLATFORM = { mainnet: '4Bu96XjU84XjPDSpveTVf6LYGCkfW5FK7SNkREWcEfV4', devnet: '2Jx4KTDrVSdWNazuGpcA8n3ZLTRGGBDxAWhuKe2Xcj2a' };
+const PUMP = '6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P';           // the same on both networks
+const PUMP_FEES = 'pfeeUxB6jkeY1Hxd7CsFCAjcbHA9rWtchMGdZ6VojVZ';
+const PUMP_CREATE = Buffer.from([214, 144, 76, 236, 95, 139, 49, 180]);   // create_v2
+const PUMP_SPLIT = Buffer.from([111, 251, 49, 6, 78, 78, 106, 18]);       // update_fee_shares_v2
 const NATIVE_MINT = 'So11111111111111111111111111111111111111112';
 const ADDRESS = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 const SIGNATURE = /^[1-9A-HJ-NP-Za-km-z]{60,100}$/;
@@ -36,6 +40,23 @@ function b58decode(str) {
 
 const poolFor = (mint, program) => PublicKey.findProgramAddressSync(
   [Buffer.from('pool'), new PublicKey(mint).toBuffer(), new PublicKey(NATIVE_MINT).toBuffer()], new PublicKey(program))[0].toBase58();
+
+const curveFor = (mint) => PublicKey.findProgramAddressSync([Buffer.from('bonding-curve'), new PublicKey(mint).toBuffer()], new PublicKey(PUMP))[0].toBase58();
+
+// The creator written into a pump.fun create instruction, after the coin's name, ticker and details address.
+function pumpCreator(data) {
+  let at = 8;
+  for (let i = 0; i < 3 && at + 4 <= data.length; i++) at += 4 + data.readUInt32LE(at);
+  return at + 32 <= data.length ? new PublicKey(data.subarray(at, at + 32)).toBase58() : '';
+}
+
+// The site owner's share of a pump.fun coin's creator fees, in basis points of those fees (100 is 1%, never over 10%).
+// pump.fun has no platform fee, so without PLATFORM_WALLET there is nothing to share with and pump.fun stays off.
+function pumpShare(env) {
+  const wallet = String(env.PLATFORM_WALLET || '').trim(), raw = String(env.PUMP_PLATFORM_BPS || '').trim();
+  if (!ADDRESS.test(wallet)) return null;
+  return { wallet, bps: Math.max(1, Math.min(1000, /^\d+$/.test(raw) ? Number(raw) : 100)) };
+}
 
 function signedBy(wallet, message, signature) {
   try {
@@ -72,6 +93,7 @@ function createLaunchpad({ env, dataDir, siteName, room, listed, onListed }) {
   const platformId = String((cluster === 'mainnet' ? env.PLATFORM_ID : env.DEVNET_PLATFORM_ID) || '').trim() || RAYDIUM_PLATFORM[cluster];
   if (!ADDRESS.test(platformId)) throw new Error('The LaunchLab platform ID is not a Solana address');
   const privateRpc = String((cluster === 'mainnet' ? env.RPC_URL : env.DEVNET_RPC_URL) || '').trim();
+  const pump = pumpShare(env);
   const metaDir = path.join(dataDir, 'meta'), imageDir = path.join(dataDir, 'images');
   const blocked = BLOCKED.concat(String(env.BLOCKED_WORDS || '').split(',').map((w) => w.trim().toLowerCase()).filter(Boolean));
   const bad = (s) => { const flat = s.toLowerCase().replace(/[^a-z0-9]/g, ''); return blocked.some((w) => flat.includes(w)); };
@@ -90,7 +112,7 @@ function createLaunchpad({ env, dataDir, siteName, room, listed, onListed }) {
   }, 60000).unref();
 
   const info = () => ({
-    open: !off && (cluster !== 'mainnet' || !!privateRpc), cluster, program: PROGRAMS[cluster], platformId,
+    open: !off && (cluster !== 'mainnet' || !!privateRpc), cluster, pump, program: PROGRAMS[cluster], platformId,
     devnetProxy: cluster === 'devnet' && !!privateRpc, maxBuy: cluster === 'mainnet' ? 10 : 5
   });
   function mustBeOpen() {
@@ -145,8 +167,7 @@ function createLaunchpad({ env, dataDir, siteName, room, listed, onListed }) {
     return { id, uri };
   }
 
-  // Reads the launch from the chain. It must have succeeded, been paid for by this wallet, and created this coin on this platform.
-  async function verify(signature, mint, wallet, uri) {
+  async function readTx(signature) {
     const { url } = rpcFor(env, cluster);
     let tx = null;
     for (let i = 0; i < 8 && !tx; i++) {
@@ -157,11 +178,40 @@ function createLaunchpad({ env, dataDir, siteName, room, listed, onListed }) {
     if (tx.meta && tx.meta.err) throw fail(422, 'That transaction failed, so there is nothing to list.');
     const msg = tx.transaction.message, loaded = (tx.meta && tx.meta.loadedAddresses) || {};
     const keys = msg.accountKeys.concat(loaded.writable || [], loaded.readonly || []);
-    const signers = keys.slice(0, msg.header.numRequiredSignatures), program = PROGRAMS[cluster];
-    if (signers[0] !== wallet || !signers.includes(mint)) throw fail(422, 'That is not a launch of this coin by your wallet.');
-    const ours = msg.instructions.filter((ix) => keys[ix.programIdIndex] === program);
-    if (!ours.length || !keys.includes(platformId) || !keys.includes(poolFor(mint, program))) throw fail(422, 'That is not a LaunchLab launch from this site.');
-    if (!ours.some((ix) => b58decode(ix.data).includes(Buffer.from(uri, 'utf8')))) throw fail(422, 'That launch used different coin details.');
+    // One program's instructions, with their data decoded.
+    const of = (program) => msg.instructions.filter((ix) => keys[ix.programIdIndex] === program)
+      .map((ix) => ({ accounts: (ix.accounts || []).map((i) => keys[i]), data: b58decode(ix.data) }));
+    return { keys, signers: keys.slice(0, msg.header.numRequiredSignatures), of };
+  }
+
+  // True when a transaction gave this coin exactly this creator fee split: the launcher keeps the rest, the site gets its share.
+  function splits(tx, mint, wallet) {
+    const one = (address, bps) => { const b = Buffer.alloc(34); new PublicKey(address).toBuffer().copy(b); b.writeUInt16LE(bps, 32); return b; };
+    const want = Buffer.concat([PUMP_SPLIT, Buffer.from([2, 0, 0, 0]), one(wallet, 10000 - pump.bps), one(pump.wallet, pump.bps)]);
+    return tx.signers[0] === wallet && tx.of(PUMP_FEES).some((ix) => ix.accounts[4] === mint && ix.data.equals(want));
+  }
+
+  // Reads the launch from the chain. It must have succeeded, been paid for by this wallet, and created this coin, on this
+  // site's LaunchLab platform or on pump.fun with the site's fee share. Returns where, and whether the fees are split.
+  async function verify(signature, mint, wallet, uri, splitSignature) {
+    const tx = await readTx(signature), program = PROGRAMS[cluster];
+    if (tx.signers[0] !== wallet || !tx.signers.includes(mint)) throw fail(422, 'That is not a launch of this coin by your wallet.');
+    const details = (ix) => ix.data.includes(Buffer.from(uri, 'utf8'));
+    const created = tx.of(PUMP).filter((ix) => ix.data.subarray(0, 8).equals(PUMP_CREATE) && ix.accounts[0] === mint);
+    if (created.length && tx.keys.includes(curveFor(mint))) {
+      if (!pump) throw fail(422, 'pump.fun launches are not set up on this site.');
+      if (!created.some(details)) throw fail(422, 'That launch used different coin details.');
+      if (!created.some((ix) => pumpCreator(ix.data) === wallet)) throw fail(422, 'Your wallet is not the creator of that coin.');
+      if (pump.wallet === wallet) return { venue: 'pump', split: false };
+      if (!splits(tx, mint, wallet) && !(SIGNATURE.test(splitSignature) && splits(await readTx(splitSignature), mint, wallet))) {
+        throw fail(422, "That launch does not have the site's creator fee share yet.");
+      }
+      return { venue: 'pump', split: true };
+    }
+    const ours = tx.of(program);
+    if (!ours.length || !tx.keys.includes(platformId) || !tx.keys.includes(poolFor(mint, program))) throw fail(422, 'That is not a launch from this site.');
+    if (!ours.some(details)) throw fail(422, 'That launch used different coin details.');
+    return { venue: 'launchlab', split: false };
   }
 
   async function launched(body, token, ip) {
@@ -171,10 +221,10 @@ function createLaunchpad({ env, dataDir, siteName, room, listed, onListed }) {
     if (!ADDRESS.test(mint) || !SIGNATURE.test(signature)) throw fail(400, 'That is not a coin address and transaction signature.');
     if (!p) throw fail(400, 'There is no coin waiting to be listed.');
     if (listed(mint)) return { ok: true, ca: mint };
-    await verify(signature, mint, s.wallet, p.uri);
+    const found = await verify(signature, mint, s.wallet, p.uri, text(body.splitSignature, 120));
     if (!listed(mint)) {
       if (!room()) throw fail(409, 'Your coin was created, but every realm is taken. Ask the site owner to add it.');
-      onListed({ ca: mint, cluster, name: p.name, symbol: p.symbol, description: p.description, image: p.image, meta: p.id, creator: s.wallet });
+      onListed({ ca: mint, cluster, venue: found.venue, split: found.split, name: p.name, symbol: p.symbol, description: p.description, image: p.image, meta: p.id, creator: s.wallet });
     }
     s.pending = null;
     return { ok: true, ca: mint };
@@ -220,4 +270,4 @@ function createLaunchpad({ env, dataDir, siteName, room, listed, onListed }) {
   return { platforms, info, challenge, session, metadata, launched, proxy, erase, saveImage, metaDir, imageDir };
 }
 
-module.exports = { createLaunchpad, poolFor, b58decode, signedBy, PROGRAMS };
+module.exports = { createLaunchpad, poolFor, curveFor, PUMP, b58decode, signedBy, PROGRAMS };
