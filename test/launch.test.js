@@ -45,7 +45,7 @@ test('a devnet launch is listed beside a mainnet coin, each read from its own ne
 
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'al-')), port = 3900 + Math.floor(Math.random() * 500), base = url({ address: () => ({ port }) });
   // The settings an existing mainnet site already has, plus a devnet RPC.
-  const env = { PATH: process.env.PATH, PORT: String(port), HOST: '127.0.0.1', DATA_DIR: dir, ADMIN_TOKEN: 'pw', CLUSTER: 'mainnet', RPC_URL: url(mainnet), DEVNET_RPC_URL: url(devnet), LAUNCH_RETRY_MS: '10' };
+  const env = { PATH: process.env.PATH, PORT: String(port), HOST: '127.0.0.1', DATA_DIR: dir, ADMIN_TOKEN: 'pw', MARKET: 'off', CLUSTER: 'mainnet', RPC_URL: url(mainnet), DEVNET_RPC_URL: url(devnet), LAUNCH_RETRY_MS: '10' };
   fs.writeFileSync(path.join(dir, 'agent-world.json'), JSON.stringify({ coins: [{ ca: main, name: 'Old coin', symbol: 'OLD', minHold: '0', addedAt: 1 }], records: {}, towns: {} }));
   const boot = async () => {
     const child = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], { env });

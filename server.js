@@ -13,6 +13,7 @@ const { demoHolders } = require('./world/holders');
 const { chainHolders, defaultCluster, readMint, readName, rpcFor, toUnits } = require('./world/chain-holders');
 const { createLaunchpad } = require('./world/launchpad');
 const { createClaims } = require('./world/claims');
+const { createMarket } = require('./world/market');
 
 const env = process.env;
 const num = (v, def, lo, hi) => (v === undefined || v === '' || !Number.isFinite(Number(v)) ? def : Math.max(lo, Math.min(hi, Number(v))));
@@ -157,6 +158,7 @@ const FILES = {
   '/home.js': [path.join(PUBLIC, 'home.js'), 'text/javascript'],
   '/claim.js': [path.join(PUBLIC, 'claim.js'), 'text/javascript'],
   '/sea.js': [path.join(PUBLIC, 'sea.js'), 'text/javascript'],
+  '/money.js': [path.join(PUBLIC, 'money.js'), 'text/javascript'],
   '/square.js': [path.join(PUBLIC, 'square.js'), 'text/javascript'],
   '/wallet.js': [path.join(PUBLIC, 'wallet.js'), 'text/javascript'],
   '/launcher.js': [path.join(PUBLIC, 'launcher.js'), 'text/javascript'],
@@ -194,7 +196,7 @@ function json(req, res, status, data) {
 }
 
 const coinSummary = ([ca, c]) => ({ ca, name: c.config.name, symbol: c.config.symbol, demo: ca === 'demo',
-  cluster: c.config.cluster || null, image: c.config.image || null, launched: !!c.config.meta, holders: c.status.holders, agents: c.sim.agents.size, error: c.status.error });
+  cluster: c.config.cluster || null, image: c.config.image || null, launched: !!c.config.meta, market: market.get(ca), holders: c.status.holders, agents: c.sim.agents.size, error: c.status.error });
 const worldFor = (ca, coin) => Object.assign(coin.sim.worldInfo(), {
   site: SITE_NAME, name: coin.config.name, symbol: coin.config.symbol, demo: ca === 'demo',
   token: ca === 'demo' ? null : { ca, cluster: coin.config.cluster }, image: coin.config.image || null
@@ -239,6 +241,7 @@ async function addCoin(body) {
   if (logo) config.image = launchpad.saveImage(logo);
   start(config);
   demoIfEmpty();
+  market.soon();
 }
 
 /* ---------- launcher ---------- */
@@ -247,9 +250,10 @@ const launchpad = createLaunchpad({
   env, dataDir: DATA_DIR, siteName: SITE_NAME,
   room: () => realCoins() < MAX_COINS,
   listed: (ca) => coins.has(ca),
-  onListed: (coin) => { start(Object.assign({ minHold: '0', addedAt: Date.now() }, coin)); demoIfEmpty(); save(); }
+  onListed: (coin) => { start(Object.assign({ minHold: '0', addedAt: Date.now() }, coin)); demoIfEmpty(); save(); market.soon(); }
 });
 const claims = createClaims({ siteName: SITE_NAME });
+const market = createMarket({ env, list: () => Array.from(coins, ([ca, c]) => ({ ca, cluster: c.config.cluster })).filter((c) => c.ca !== 'demo') });
 // The site's own address, written into each new coin's metadata. Set PUBLIC_URL to fix it.
 function baseUrl(req) {
   if (env.PUBLIC_URL) return env.PUBLIC_URL.replace(/\/+$/, '');
@@ -335,6 +339,8 @@ const server = http.createServer((req, res) => {
   if (req.method === 'POST' && /^\/api\/(launch|claim|rpc)\/|^\/api\/coins\/\w+\/task$/.test(route)) return launchApi(req, res, route);
   if (req.method !== 'GET' && req.method !== 'HEAD') return reply(req, res, 405, 'text/plain', 'Method not allowed');
   if (route === '/healthz') return json(req, res, 200, { ok: true, coins: coins.size, viewers: viewerCount() });
+  const cap = route.match(/^\/api\/coins\/([A-Za-z0-9]{4,44})\/market$/);
+  if (cap) return coins.has(cap[1]) ? json(req, res, 200, { market: market.get(cap[1]) }) : json(req, res, 404, { error: 'No world for that coin.' });
   if (route === '/api/launch/info') return json(req, res, 200, launchpad.info());
   if (hosted(req, res, route)) return;
   if (route === '/api/coins') return json(req, res, 200, { site: SITE_NAME, coins: Array.from(coins, coinSummary) });
@@ -367,4 +373,6 @@ const server = http.createServer((req, res) => {
   }
   reply(req, res, 404, 'text/plain', 'Not found');
 });
+// After the saved coins are loaded.
+market.start();
 server.listen(PORT, HOST, () => console.log(`${SITE_NAME} on port ${PORT}: ${coins.has('demo') ? 'demo world' : coins.size + ' coin(s)'}, data in ${DATA_DIR}${TEMPORARY ? ' (NO VOLUME: lost on redeploy)' : ''}`));

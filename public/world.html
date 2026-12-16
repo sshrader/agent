@@ -13,16 +13,22 @@
 <body>
 <canvas id="world" aria-label="3D island where every holder's agent walks between places and works. Drag to rotate, right-drag or two fingers to pan, scroll or pinch to zoom."></canvas>
 <div id="labels" aria-hidden="true"></div>
+<nav id="bar" aria-label="Site">
+  <a class="back" href="/#realms">&larr; All realms</a>
+  <span class="brand" id="brand">Age of Memes</span>
+  <a class="extra" href="/#launch">Launch a coin</a>
+  <button type="button" id="replay">Intro</button>
+</nav>
 <button type="button" id="raid" class="panel" aria-live="polite" hidden></button>
 
 <header class="panel" id="top">
-  <a href="/">All realms</a> · <button type="button" id="replay">Intro</button>
   <h1 id="title">Age of Memes</h1>
   <p>Every holder gets an agent. <span id="demo" hidden>Demo mode: these holders are simulated.</span></p>
   <p id="coin" hidden>Holders of <code id="ca"></code></p>
   <p id="chain" role="status" hidden></p>
   <p id="age"></p>
   <dl>
+    <div id="mcBox" hidden><dt>Market cap</dt><dd id="mc"></dd></div>
     <div><dt>Agents</dt><dd id="nAgents">0</dd></div>
     <div><dt>Watching</dt><dd id="nViewers">0</dd></div>
     <div><dt>Status</dt><dd id="conn">Connecting</dd></div>

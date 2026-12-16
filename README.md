@@ -59,6 +59,10 @@ Every coin has its own island, shaped from its contract address: different headl
 
 Animated water with shallows and surf, schools of fish, leaping tuna, sharks, two whales and flocks of gulls. It is decoration drawn in the browser (`public/sea.js`).
 
+## Market cap
+
+Shown on each realm and its card. Mainnet coins are read from [DexScreener](https://dexscreener.com), in dollars. Devnet coins, and mainnet coins it does not list yet, are priced from their LaunchLab pool while on the bonding curve. `MARKET=off` turns it off.
+
 ## The King
 
 The coin's creator is crowned King while they hold: a larger figure with a crown, robe and sceptre. It is automatic for coins launched here; for a coin added by address, enter the creator wallet on `/admin`. The ten biggest holders wear capes.

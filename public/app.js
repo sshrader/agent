@@ -1,5 +1,6 @@
 // Connects to the shared world, plays back every agent's plan on the server clock, and runs the panels.
 import { setupClaim } from './claim.js';
+import { marketCap } from './money.js';
 import { createScene } from './scene.js';
 
 const $ = (id) => document.getElementById(id);
@@ -288,6 +289,20 @@ async function start() {
   });
   canvas.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') hoverAt = [e.clientX, e.clientY]; });
   canvas.addEventListener('pointerleave', () => { hoverAt = null; });
+  $('brand').textContent = world.site;
+  // The market cap is checked every half minute. It stays hidden until there is one to show.
+  if (!world.demo && !embed) {
+    const showCap = async () => {
+      try {
+        const text = marketCap((await (await fetch('/api/coins/' + location.pathname.split('/')[2] + '/market')).json()).market);
+        $('mc').textContent = text;
+        $('mcBox').hidden = !text;
+      } catch (e) { /* keep what is shown */ }
+    };
+    showCap();
+    setTimeout(showCap, 5000);
+    setInterval(showCap, 30000);
+  }
   // The demo's holders are made up, so there is nothing to claim there.
   if (!world.demo && !embed) claim = setupClaim({ ca: location.pathname.split('/')[2], stations: world.stations, onFollow: () => { const a = mineAgent(); if (a) { say(''); followAgent(a); } }, onClaimed: (w) => {
     const a = mineAgent();

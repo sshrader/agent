@@ -104,3 +104,25 @@ button.gold { background: linear-gradient(#ffe39a, #c9972c); border-color: #fff0
 .home .hero h1 { font-size: clamp(30px, 6vw, 48px); }
 .home .hero p { margin: 6px 0 0; }
 .home section[data-page="realms"] > h2 { margin-top: 22px; }
+
+/* the bar across the top of a realm */
+#bar { position: fixed; z-index: 3; top: 0; left: 0; right: 0; height: 46px; box-sizing: border-box; display: flex; align-items: center; gap: 16px; padding: 0 14px; background: rgba(36, 24, 12, 0.96); border-bottom: 2px solid var(--line); }
+#bar a { color: #f4e7c5; text-decoration: none; }
+#bar .back { border: 1px solid #c9972c; border-radius: 6px; padding: 6px 12px; font-weight: 700; color: var(--accent); }
+#bar .brand { font: 900 17px var(--title); color: var(--accent); text-transform: uppercase; margin-right: auto; white-space: nowrap; }
+#bar button { min-height: 0; padding: 5px 12px; }
+#top, #finder { top: 58px; }
+#finder { max-height: calc(100% - 70px); }
+#raid { top: 58px; }
+#top dl { flex-wrap: wrap; gap: 6px 14px; }
+@media (min-width: 721px) { #top { max-width: 320px; } }
+#mcBox[hidden] { display: none; }
+.embed #bar { display: none; }
+@media (max-width: 1000px) { #raid { top: 40%; } }
+@media (max-width: 720px) {
+  #bar { gap: 10px; padding: 0 8px; }
+  #bar .extra { display: none; }
+  #bar .brand { font-size: 14px; }
+  #top { top: 54px; }
+  #finder { top: auto; max-height: 55%; }
+}

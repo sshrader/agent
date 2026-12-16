@@ -1,3 +1,4 @@
+import { marketCap } from './money.js';
 import { CREST } from './crest.js';
 
 const $ = (id) => document.getElementById(id);
@@ -15,6 +16,7 @@ function card(c) {
   const go = el('a', 'Enter realm', 'gold');
   go.href = '/c/' + c.ca;
   li.append(badge, el('h3', c.name), el('div', ticker(c.symbol), 'ticker'), stats);
+  if (c.market) li.append(el('div', 'Market cap ' + marketCap(c.market), 'ticker'));
   if (c.cluster === 'devnet') li.append(el('div', 'Devnet test coin', 'tag'));
   if (c.error && c.holders === null) li.append(el('div', 'Holders cannot be read right now.'));
   if (c.demo) li.append(el('div', 'Practice realm with simulated holders'));

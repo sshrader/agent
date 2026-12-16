@@ -49,7 +49,7 @@ test('admin adds coins, each has its own holders, and they survive a restart', a
   });
   await new Promise((r) => rpc.listen(0, '127.0.0.1', r));
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-')), port = 3300 + Math.floor(Math.random() * 500), base = `http://127.0.0.1:${port}`;
-  const env = { PATH: process.env.PATH, PORT: String(port), HOST: '127.0.0.1', DATA_DIR: dir, ADMIN_TOKEN: 'pw', CLUSTER: 'mainnet', RPC_URL: `http://127.0.0.1:${rpc.address().port}` };
+  const env = { PATH: process.env.PATH, PORT: String(port), HOST: '127.0.0.1', DATA_DIR: dir, ADMIN_TOKEN: 'pw', MARKET: 'off', CLUSTER: 'mainnet', RPC_URL: `http://127.0.0.1:${rpc.address().port}` };
   const boot = async () => {
     const child = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], { env });
     await new Promise((resolve, reject) => { child.stdout.on('data', resolve); child.on('exit', reject); });
