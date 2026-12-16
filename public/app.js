@@ -1,0 +1,191 @@
+// Connects to the shared world, plays back every agent's plan on the server clock, and runs the panels.
+import { createScene } from './scene.js';
+
+const $ = (id) => document.getElementById(id);
+const agents = new Map();   // id -> agent
+let offset = null, scene, world, followId = null, hoverAt = null;
+
+const serverNow = () => Date.now() + (offset || 0);
+function syncClock(now) {
+  const sample = now - Date.now();
+  offset = offset === null || Math.abs(sample - offset) > 2000 ? sample : offset + (sample - offset) * 0.1;
+}
+
+function upsert(data) {
+  const prev = agents.get(data.id);
+  const lengths = [0];
+  for (let i = 1; i < data.p.length; i++) lengths.push(lengths[i - 1] + Math.hypot(data.p[i][0] - data.p[i - 1][0], data.p[i][1] - data.p[i - 1][1]));
+  agents.set(data.id, Object.assign(data, { lengths, yaw: prev ? prev.yaw : (data.id % 7) - 3, x: 0, z: 0 }));
+}
+
+// Where an agent is right now.
+function place(a, now) {
+  const L = a.lengths, total = L[L.length - 1], d = Math.max(0, ((now - a.t0) / 1000) * a.spd);
+  a.booting = (now - a.born) / 2500;
+  a.walking = d < total;
+  a.working = !a.walking && a.booting >= 1 && !!a.st;
+  if (!a.walking) {
+    [a.x, a.z] = a.p[a.p.length - 1];
+    if (a.working) {   // face the building, except fishers, who face the sea
+      const s = world.stations.find((q) => q.id === a.st);
+      a.yaw = a.anim === 'cast' ? 0 : Math.atan2(s.building.x - a.x, s.building.z - a.z);
+    }
+    return;
+  }
+  let i = 1;
+  while (L[i] < d) i++;
+  const [x0, z0] = a.p[i - 1], [x1, z1] = a.p[i], k = (d - L[i - 1]) / (L[i] - L[i - 1] || 1);
+  a.x = x0 + (x1 - x0) * k; a.z = z0 + (z1 - z0) * k;
+  a.yaw = Math.atan2(x1 - x0, z1 - z0);
+}
+
+const activity = (a) => (a.walking && a.st && !a.carry ? 'Walking to ' + world.stations.find((s) => s.id === a.st).name : a.act);
+
+/* ---------- panels ---------- */
+function setCounts(d) { $('nAgents').textContent = d.total.toLocaleString(); $('nViewers').textContent = d.viewers.toLocaleString(); }
+function addFeed(items) {
+  for (const f of items) {
+    const li = document.createElement('li'), b = document.createElement('b');
+    b.textContent = f.n;
+    li.append(b, ' ' + f.text);
+    $('feed').prepend(li);
+  }
+  while ($('feed').children.length > 8) $('feed').lastChild.remove();
+}
+function say(text) { $('findMsg').textContent = text; $('findMsg').hidden = !text; }
+function followAgent(a) {
+  followId = a ? a.id : null;
+  $('card').hidden = !a;
+  if (!a) { history.replaceState(null, '', location.pathname); return; }
+  place(a, serverNow());
+  scene.zoomTo(a, 14);
+  history.replaceState(null, '', '#agent=' + a.w);
+}
+function findAgent(q) {
+  const s = q.trim().toLowerCase();
+  if (!s) return;
+  const all = Array.from(agents.values());
+  const hit = all.find((a) => a.w === q.trim() || a.n.toLowerCase() === s) || (s.length >= 4 ? all.find((a) => a.w.toLowerCase().startsWith(s)) : null);
+  say(hit ? '' : 'No agent found for that wallet or name.');
+  if (hit) followAgent(hit);
+}
+$('find').addEventListener('submit', (e) => { e.preventDefault(); findAgent($('addr').value); });
+$('random').addEventListener('click', () => { const all = Array.from(agents.values()); say(''); if (all.length) followAgent(all[(Math.random() * all.length) | 0]); });
+$('overview').addEventListener('click', () => { say(''); followAgent(null); scene.overview(); });
+$('feedToggle').addEventListener('click', () => { const min = $('activity').classList.toggle('min'); $('feedToggle').setAttribute('aria-expanded', String(!min)); });
+
+/* ---------- labels and picking ---------- */
+const pool = [];
+let used = 0;
+const placed = [];
+function label(x, y, z, text, cls) {
+  const at = scene.toScreen(x, y, z);
+  if (!at) return;
+  // Agent names that would sit on top of another label are left out.
+  const half = text.length * 3.4 + 9;
+  if (!cls && placed.some((p) => Math.abs(p[0] - at[0]) < p[2] + half && Math.abs(p[1] - at[1]) < 20)) return;
+  placed.push([at[0], at[1], half]);
+  let el = pool[used];
+  if (!el) { el = pool[used] = document.createElement('div'); $('labels').append(el); }
+  used++;
+  if (el.textContent !== text) el.textContent = text;
+  el.className = 'label ' + cls;
+  el.style.display = '';
+  el.style.transform = `translate(${at[0]}px, ${at[1]}px) translate(-50%, -100%)`;
+}
+function nearestToPointer(px, py, within) {
+  let best = null, bd = within;
+  for (const a of agents.values()) {
+    const at = scene.toScreen(a.x, 0.7, a.z);
+    if (!at) continue;
+    const d = Math.hypot(at[0] - px, at[1] - py);
+    if (d < bd) { bd = d; best = a; }
+  }
+  return best;
+}
+function drawLabels() {
+  used = 0;
+  placed.length = 0;
+  for (const s of world.stations) label(s.building.x, 5, s.building.z, s.name, 'place');
+  label(0, 6, 0, 'Arrivals', 'place');
+  const me = agents.get(followId);
+  if (me) label(me.x, 2.6, me.z, me.n + ' · ' + activity(me), 'me');
+  const hover = hoverAt && nearestToPointer(hoverAt[0], hoverAt[1], 24);
+  if (hover && hover !== me) label(hover.x, 1.7, hover.z, hover.n + ' · ' + activity(hover), '');
+  if (scene.camera.position.distanceTo(scene.controls.target) < 28) {
+    let shown = 0;
+    for (const a of agents.values()) {
+      if (shown >= 25) break;
+      if (a === me || a === hover || Math.hypot(a.x - scene.controls.target.x, a.z - scene.controls.target.z) > 9) continue;
+      label(a.x, 1.7, a.z, a.n, ''); shown++;
+    }
+  }
+  for (let i = used; i < pool.length; i++) pool[i].style.display = 'none';
+}
+
+/* ---------- start ---------- */
+function connect() {
+  const stream = new EventSource('/api/stream');
+  const on = (name, fn) => stream.addEventListener(name, (e) => fn(JSON.parse(e.data)));
+  on('snapshot', (d) => {
+    syncClock(d.now); setCounts(d);
+    agents.clear(); d.agents.forEach(upsert);
+    $('conn').textContent = 'Live';
+    const wanted = decodeURIComponent((location.hash.match(/^#agent=(.+)$/) || [])[1] || '');
+    if (wanted) findAgent(wanted);
+  });
+  on('changes', (d) => {
+    syncClock(d.now); setCounts(d);
+    d.up.forEach(upsert);
+    d.gone.forEach((id) => agents.delete(id));
+    if (followId !== null && !agents.has(followId)) { followAgent(null); say('That agent powered down because its holder left.'); }
+    addFeed(d.feed);
+  });
+  on('clock', (d) => { syncClock(d.now); setCounts(d); });
+  stream.onerror = () => {
+    $('conn').textContent = 'Reconnecting';
+    if (stream.readyState === EventSource.CLOSED) setTimeout(connect, 5000);   // the browser gave up, for example when the world was full
+  };
+}
+
+async function start() {
+  world = await (await fetch('/api/world')).json();
+  document.title = world.name; $('title').textContent = world.name; $('demo').hidden = !world.demo;
+  const canvas = $('world');
+  try { scene = createScene(canvas, world); }
+  catch (e) { $('conn').textContent = '3D is not available in this browser'; return; }
+
+  let down = null;
+  canvas.addEventListener('pointerdown', (e) => { down = [e.clientX, e.clientY]; });
+  canvas.addEventListener('pointerup', (e) => {
+    if (down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 6) { const a = nearestToPointer(e.clientX, e.clientY, 26); if (a) followAgent(a); }
+    down = null;
+  });
+  canvas.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') hoverAt = [e.clientX, e.clientY]; });
+  canvas.addEventListener('pointerleave', () => { hoverAt = null; });
+  connect();
+
+  const list = [];
+  let lastText = 0;
+  function frame(ms) {
+    requestAnimationFrame(frame);
+    const now = serverNow(), t = now / 1000 % 100000;
+    list.length = 0;
+    for (const a of agents.values()) { place(a, now); list.push(a); }
+    scene.drawAgents(list, t);
+    scene.drawSky(now, t);
+    const me = agents.get(followId);
+    scene.follow(me, t);
+    scene.render();
+    drawLabels();
+    if (me && ms - lastText > 300) {
+      lastText = ms;
+      $('cName').textContent = me.n;
+      $('cAct').textContent = activity(me);
+      $('cAddr').textContent = me.w;
+      $('cDone').textContent = 'Crates delivered: ' + me.done;
+    }
+  }
+  requestAnimationFrame(frame);
+}
+start().catch(() => { $('conn').textContent = 'Could not load the world. Reload to try again.'; });

@@ -1,0 +1,12 @@
+{
+  "name": "agent-world",
+  "version": "0.1.0",
+  "private": true,
+  "description": "One AI agent per token holder, living in a shared 3D world.",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test/*.test.js"
+  },
+  "engines": { "node": ">=20" },
+  "dependencies": { "three": "^0.187.0" }
+}
