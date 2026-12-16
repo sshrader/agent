@@ -14,7 +14,7 @@ async function call(path, method = 'GET', body) {
     $('msg').textContent = data.stored ? (method === 'GET' ? '' : 'Saved.') : 'Done, but it could not be saved to disk.';
     $('login').hidden = true; $('tools').hidden = false; $('temp').hidden = !data.temporary;
     $('coins').replaceChildren(...data.coins.filter((c) => !c.demo).map((c) => {
-      const li = el('li'), left = el('div'), a = el('a', `${c.name} ($${c.symbol})${c.cluster === 'devnet' ? ' [devnet]' : ''}`), remove = el('button', 'Remove');
+      const li = el('li'), left = el('div'), a = el('a', `${c.name} ($${c.symbol})${c.cluster === 'devnet' ? ' [devnet]' : ''}${c.founder ? ' [founder]' : ''}`), remove = el('button', 'Remove');
       a.href = '/c/' + c.ca; a.className = 'coin';
       left.append(a, el('code', c.ca), el('span', c.error ? 'Error: ' + c.error : c.holders === null ? 'Reading holders...' : `${c.holders} holders`));
       remove.addEventListener('click', () => {
@@ -25,7 +25,9 @@ async function call(path, method = 'GET', body) {
       });
       const raid = el('button', 'Send a bear raid');
       raid.addEventListener('click', () => call('/api/admin/raid/' + c.ca, 'POST'));
-      li.append(left, raid, remove);
+      const founder = el('button', c.founder ? 'Unset founder' : 'Make founder');
+      founder.addEventListener('click', () => call('/api/admin/founder/' + c.ca, c.founder ? 'DELETE' : 'POST'));
+      li.append(left, founder, raid, remove);
       return li;
     }));
     return true;

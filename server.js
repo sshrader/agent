@@ -195,7 +195,7 @@ function json(req, res, status, data) {
   reply(req, res, status, 'application/json; charset=utf-8', body, body.length > 1400 ? zlib.gzipSync(body) : null);
 }
 
-const coinSummary = ([ca, c]) => ({ ca, name: c.config.name, symbol: c.config.symbol, demo: ca === 'demo',
+const coinSummary = ([ca, c]) => ({ ca, name: c.config.name, symbol: c.config.symbol, demo: ca === 'demo', founder: !!c.config.founder,
   cluster: c.config.cluster || null, image: c.config.image || null, launched: !!c.config.meta, market: market.get(ca), holders: c.status.holders, agents: c.sim.agents.size, error: c.status.error });
 const worldFor = (ca, coin) => Object.assign(coin.sim.worldInfo(), {
   site: SITE_NAME, name: coin.config.name, symbol: coin.config.symbol, demo: ca === 'demo',
@@ -317,6 +317,12 @@ async function admin(req, res, route) {
       const coin = coins.get(route.slice('/api/admin/raid/'.length));
       if (!coin) return json(req, res, 404, { error: 'No such coin.' });
       if (!coin.sim.startRaid()) return json(req, res, 409, { error: 'A raid is already under way, or the realm has too few workers.' });
+    } else if (route.startsWith('/api/admin/founder/') && (req.method === 'POST' || req.method === 'DELETE')) {
+      // One coin at a time is the founding realm, shown first on the front page.
+      const ca = route.slice('/api/admin/founder/'.length);
+      if (ca === 'demo' || !coins.has(ca)) return json(req, res, 404, { error: 'No such coin.' });
+      for (const [other, coin] of coins) if (req.method === 'POST' || other === ca) delete coin.config.founder;
+      if (req.method === 'POST') coins.get(ca).config.founder = true;
     } else if (route === '/api/admin/coins' && req.method === 'POST') await addCoin(await readBody(req, 600 * 1024));
     else if (route.startsWith('/api/admin/coins/') && req.method === 'DELETE') {
       const ca = route.slice('/api/admin/coins/'.length);

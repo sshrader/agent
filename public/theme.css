@@ -126,3 +126,9 @@ button.gold { background: linear-gradient(#ffe39a, #c9972c); border-color: #fff0
   #top { top: 54px; }
   #finder { top: auto; max-height: 55%; }
 }
+
+/* the founding coin, ahead of the rest */
+.founding[hidden], #realmsTitle[hidden], #coins[hidden] { display: none; }
+.home ul.grid#founder { grid-template-columns: minmax(0, 420px); justify-content: center; }
+#founder li { border-color: #ffd96b; box-shadow: 0 0 0 3px #1c130a, 0 0 28px rgba(255, 217, 107, 0.35); }
+.founding .preview { margin-bottom: 28px; }

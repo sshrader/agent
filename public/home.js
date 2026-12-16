@@ -47,11 +47,18 @@ async function draw() {
   const now = JSON.stringify(coins);
   if (now === last) return;   // leave the cards alone unless something changed
   last = now;
-  $('coins').replaceChildren(...(coins.length ? coins.map(card) : [el('li', 'No realms yet.')]));
-  // The live view shows the busiest realm, and only changes if that realm goes away.
-  const frame = $('frame');
-  if (coins.length && !coins.some((c) => c.ca === frame.dataset.ca)) {
-    const c = coins[0];
+  // The founding coin, chosen on the admin page, stands apart from the others at the top.
+  const founder = coins.find((c) => c.founder), others = coins.filter((c) => c !== founder);
+  $('founding').hidden = !founder;
+  $('founder').replaceChildren(...(founder ? [card(founder)] : []));
+  $('realmsTitle').hidden = $('coins').hidden = !!founder && !others.length;
+  $('coins').replaceChildren(...(others.length ? others.map(card) : [el('li', 'No realms yet.')]));
+  // The live view shows the founding realm, or else the busiest one, and only changes if that stops being the choice.
+  const frame = $('frame'), preview = $('preview');
+  if (founder) { if (preview.parentNode !== $('founding')) $('founding').append(preview); }
+  else if (preview.parentNode === $('founding')) $('coins').after(preview);
+  if (coins.length && (founder ? founder.ca !== frame.dataset.ca : !coins.some((c) => c.ca === frame.dataset.ca))) {
+    const c = founder || coins[0];
     frame.dataset.ca = c.ca;
     frame.src = `/c/${c.ca}?embed`;
     $('previewName').textContent = `${c.name} (${ticker(c.symbol)})`;

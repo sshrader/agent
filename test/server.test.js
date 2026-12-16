@@ -66,6 +66,9 @@ test('admin adds coins, each has its own holders, and they survive a restart', a
     for (const [i, ca] of mints.entries()) assert.strictEqual((await admin('POST', '/api/admin/coins', { ca, name: 'Coin ' + i, symbol: 'C' + i })).status, 200);
     await settle();
     assert.deepStrictEqual((await get('/api/coins')).coins.map((c) => [c.name, c.holders, c.agents]), [['Coin 0', 2, 2], ['Coin 1', 3, 3]]);
+    // Only one coin is the founder at a time, and it stays so across a restart.
+    await admin('POST', '/api/admin/founder/' + mints[0]);
+    assert.deepStrictEqual((await admin('POST', '/api/admin/founder/' + mints[1])).data.coins.map((c) => c.founder), [false, true]);
     const before = (await get(`/api/coins/${mints[1]}/leaderboard`)).longest.map((r) => r.since);
 
     const closed = new Promise((r) => server.on('exit', r));
@@ -74,6 +77,7 @@ test('admin adds coins, each has its own holders, and they survive a restart', a
     await settle();
     assert.deepStrictEqual((await get('/api/coins')).coins.map((c) => c.name), ['Coin 0', 'Coin 1']);
     assert.deepStrictEqual((await get(`/api/coins/${mints[1]}/leaderboard`)).longest.map((r) => r.since), before);
+    assert.deepStrictEqual((await get('/api/coins')).coins.map((c) => c.founder), [false, true]);
     assert.strictEqual((await admin('DELETE', '/api/admin/coins/' + mints[0])).data.coins.length, 1);
     assert.strictEqual((await fetch(`${base}/api/coins/${mints[0]}/world`)).status, 404);
   } finally { server.kill('SIGKILL'); rpc.close(); fs.rmSync(dir, { recursive: true, force: true }); }

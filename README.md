@@ -59,6 +59,10 @@ Every coin has its own island, shaped from its contract address: different headl
 
 Animated water with shallows and surf, schools of fish, leaping tuna, sharks, two whales and flocks of gulls. It is decoration drawn in the browser (`public/sea.js`).
 
+## The founding coin
+
+On `/admin`, **Make founder** on a coin puts it first on the front page, with the live view of its realm. One coin at a time. It is saved with the coin, so it needs the volume to survive a redeploy.
+
 ## Market cap
 
 Shown on each realm and its card. Mainnet coins are read from [DexScreener](https://dexscreener.com), in dollars. Devnet coins, and mainnet coins it does not list yet, are priced from their LaunchLab pool while on the bonding curve. `MARKET=off` turns it off.
