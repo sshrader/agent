@@ -16,8 +16,13 @@ button[aria-pressed="true"] { background: #5a4115; border-color: var(--accent); 
 button.gold { background: linear-gradient(#ffe39a, #c9972c); border-color: #fff0bd; }
 .gold:hover { filter: brightness(1.1); }
 
+#age { color: var(--accent); font-family: var(--title); font-size: 13px; }
+#raid { top: 12px; left: 50%; transform: translateX(-50%); white-space: nowrap; border-color: #c0392b; color: #ffb4a8; font: 900 16px var(--title); cursor: pointer; }
+#raid[hidden] { display: none; }
+@media (max-width: 1000px) { #raid { top: 40%; font-size: 13px; } }
+
 /* preview inside the front page: just the world */
-.embed .panel, .embed #mute, .embed #labels { display: none !important; }
+.embed .panel, .embed #mute, .embed #raid, .embed #labels { display: none !important; }
 
 /* front page and admin */
 .page body { background: radial-gradient(ellipse at top, #3a2812 0%, #150e07 65%) fixed; }

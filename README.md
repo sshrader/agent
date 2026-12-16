@@ -45,6 +45,12 @@ A made-up demo world at `/c/demo` is shown only while there are no real coins.
 | `world/store.js` | Saving to disk |
 | `public/` | The pages |
 
+## Growing and defending
+
+- Holder count unlocks houses, towers, roads, windmills, barracks, a great hall, a castle (250) and a monument (500). Workers have to build them; progress is saved. What is built stays if holders leave.
+- Ages: Camp, Village (25), Town (100), Kingdom (250), Empire (500).
+- Bear raids come every `RAID_MINUTES` (default 6, 0 = off) in watched realms, after a sharp drop in holders, or from the button on `/admin`. Bears that get through damage a building.
+
 ## Deploy on Railway
 
 1. New Project, then Deploy from GitHub repo, then pick this repo. `railway.json` sets the start command and health check.

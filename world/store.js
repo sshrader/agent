@@ -7,14 +7,14 @@ function createStore(dir) {
   const file = path.join(dir, 'agent-world.json');
   function load() {
     let text;
-    try { text = fs.readFileSync(file, 'utf8'); } catch (e) { if (e.code === 'ENOENT') return { coins: [], records: {} }; throw e; }
+    try { text = fs.readFileSync(file, 'utf8'); } catch (e) { if (e.code === 'ENOENT') return { coins: [], records: {}, towns: {} }; throw e; }
     try {
       const data = JSON.parse(text);
-      return { coins: data.coins || [], records: data.records || {} };
+      return { coins: data.coins || [], records: data.records || {}, towns: data.towns || {} };
     } catch (e) {   // keep the damaged file for repair instead of writing over it
       fs.renameSync(file, `${file}.damaged-${Date.now()}`);
       console.error('The saved data was unreadable and has been set aside. Starting empty.');
-      return { coins: [], records: {} };
+      return { coins: [], records: {}, towns: {} };
     }
   }
   function save(data) {

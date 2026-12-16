@@ -18,7 +18,9 @@ async function call(path, method = 'GET', body) {
       remove.addEventListener('click', () => {
         if (confirm(`Remove ${c.name}? Its leaderboard history is deleted.`)) call('/api/admin/coins/' + c.ca, 'DELETE');
       });
-      li.append(left, remove);
+      const raid = el('button', 'Send a bear raid');
+      raid.addEventListener('click', () => call('/api/admin/raid/' + c.ca, 'POST'));
+      li.append(left, raid, remove);
       return li;
     }));
     return true;

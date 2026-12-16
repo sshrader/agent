@@ -13,6 +13,7 @@
 <body>
 <canvas id="world" aria-label="3D island where every holder's agent walks between places and works. Drag to rotate, right-drag or two fingers to pan, scroll or pinch to zoom."></canvas>
 <div id="labels" aria-hidden="true"></div>
+<button type="button" id="raid" class="panel" aria-live="polite" hidden></button>
 
 <header class="panel" id="top">
   <a href="/">All realms</a> · <button type="button" id="replay">Intro</button>
@@ -20,6 +21,7 @@
   <p>Every holder gets an agent. <span id="demo" hidden>Demo mode: these holders are simulated.</span></p>
   <p id="coin" hidden>Holders of <code id="ca"></code></p>
   <p id="chain" role="status" hidden></p>
+  <p id="age"></p>
   <dl>
     <div><dt>Agents</dt><dd id="nAgents">0</dd></div>
     <div><dt>Watching</dt><dd id="nViewers">0</dd></div>
@@ -47,6 +49,7 @@
       <button type="button" data-tab="holders" aria-pressed="true">Holders</button>
       <button type="button" data-tab="longest" aria-pressed="false">Longest</button>
       <button type="button" data-tab="workers" aria-pressed="false">Workers</button>
+      <button type="button" data-tab="defenders" aria-pressed="false">Fighters</button>
     </div>
     <p id="boardNote"></p>
     <ol id="rows"></ol>

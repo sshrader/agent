@@ -179,6 +179,7 @@ export function createScene(canvas, world, maxAgents = 5000) {
         else if (a.anim === 'cast') { armR = -1.3 + Math.sin(t * 1.3 + a.id) * 0.2; tool = true; }
         else if (a.anim === 'type') { armL = -1.3 + Math.sin(t * 14 + a.id) * 0.15; armR = -1.3 - Math.sin(t * 14 + a.id) * 0.15; }
         else if (a.anim === 'talk') { armR = -0.9 + w * 0.6; }
+        else if (a.anim === 'fight') { armR = -1.6 + Math.sin(t * 11 + a.id) * 1.2; armL = -0.8; lean = 0.2; tool = true; }
       }
       if (a.carry) { armL = -1.4; armR = -1.4; }
       root.position.set(a.x, a.walking ? Math.abs(Math.sin(phase)) * 0.06 : 0, a.z);
@@ -209,16 +210,95 @@ export function createScene(canvas, world, maxAgents = 5000) {
     }
   }
 
+  /* ---------- the growing town ---------- */
+  const shared = new Map();
+  const paint = (color, extra) => { const key = color + JSON.stringify(extra || ''); if (!shared.has(key)) shared.set(key, mat(color, extra)); return shared.get(key); };
+  const piece = (g, geo, color, x, y, z, extra) => add(geo, paint(color, extra), x, y, z, g);
+  const cube = (g, w, h, d, color, x, y, z) => piece(g, new THREE.BoxGeometry(w, h, d), color, x, y, z);
+  const tube = (g, r0, r1, h, color, x, y, z, sides = 8) => piece(g, new THREE.CylinderGeometry(r0, r1, h, sides), color, x, y, z);
+  const roof = (g, r, h, color, y, x = 0, z = 0) => { const c = piece(g, new THREE.ConeGeometry(r, h, 4), color, x, y, z); c.rotation.y = Math.PI / 4; return c; };
+  const ROOFS = [0x9c2f27, 0x274a8a, 0x7a4a9c, 0x3f7a4a];
+  const sails = [];
+  const shapes = {
+    house(g, i) { cube(g, 2.2, 1.4, 2.2, 0xd9c49a, 0, 0.7, 0); roof(g, 1.9, 1.2, ROOFS[i % 4], 2); cube(g, 0.6, 0.9, 0.1, 0x3a2a18, 0, 0.45, 1.12); },
+    tower(g) { tube(g, 0.65, 0.85, 3.4, 0x9a9ca6, 0, 1.7, 0); tube(g, 1, 1, 0.5, 0x777a86, 0, 3.6, 0); roof(g, 1.1, 1.2, 0x9c2f27, 4.5); },
+    windmill(g) {
+      tube(g, 0.75, 1.2, 2.8, 0xe4d9bd, 0, 1.4, 0); roof(g, 1.2, 1, 0x6b4a2f, 3.3);
+      const wheel = new THREE.Group(); wheel.position.set(0, 2.6, 1.15); g.add(wheel);
+      for (let k = 0; k < 4; k++) { const arm = new THREE.Group(); arm.rotation.z = k * Math.PI / 2; wheel.add(arm); cube(arm, 0.35, 1.7, 0.06, 0xf3ead0, 0, 0.95, 0); }
+      sails.push(wheel);
+    },
+    barracks(g) { cube(g, 4.4, 1.7, 3.2, 0x8a6a48, 0, 0.85, 0); cube(g, 4.7, 0.5, 3.5, 0x4a2f22, 0, 1.95, 0); for (const x of [-1.6, 1.6]) { tube(g, 0.06, 0.06, 2, 0x3a2a18, x, 3, 0, 5); cube(g, 0.8, 0.5, 0.05, 0x9c2f27, x + 0.4, 3.7, 0); } },
+    hall(g) { cube(g, 4.2, 2.6, 4.2, 0xe0cfa5, 0, 1.3, 0); roof(g, 3.5, 2.2, 0x274a8a, 3.7); cube(g, 1, 1.5, 0.1, 0x3a2a18, 0, 0.75, 2.12); },
+    castle(g) {
+      cube(g, 4.6, 3.2, 4.6, 0xa9abb5, 0, 1.6, 0); cube(g, 1.4, 1.9, 0.2, 0x2a1d10, 0, 0.95, 2.35);
+      for (const x of [-2.6, 2.6]) for (const z of [-2.6, 2.6]) { tube(g, 0.8, 0.9, 4.4, 0x8f919c, x, 2.2, z); roof(g, 1.1, 1.5, 0x9c2f27, 5.1, x, z); }
+      cube(g, 2, 2, 2, 0xb8bac4, 0, 4.2, 0); roof(g, 1.8, 2, 0x274a8a, 6.2);
+      tube(g, 0.05, 0.05, 1.4, 0x3a2a18, 0, 7.8, 0, 5); cube(g, 1, 0.6, 0.05, 0xf4cc55, 0.5, 8.2, 0);
+    },
+    statue(g) {   // a golden worker on a plinth
+      cube(g, 3, 1, 3, 0x777a86, 0, 0.5, 0); cube(g, 1.3, 1.5, 0.9, 0xf4cc55, 0, 2.3, 0); cube(g, 1.1, 0.9, 1, 0xffe08a, 0, 3.55, 0);
+      for (const x of [-0.95, 0.95]) cube(g, 0.35, 1.3, 0.35, 0xf4cc55, x, 3, 0);
+      tube(g, 0.55, 0.4, 0.5, 0xfff0b8, 0, 4.25, 0, 5);
+    }
+  };
+  const town = world.plots.map((p, i) => {
+    const g = new THREE.Group(); scene.add(g); g.visible = false;
+    if (p.kind === 'road') {
+      const tilesOf = p.cells.map(([x, z]) => cube(g, 1, 0.08, 1, 0xb99a6e, x, 0.03, z));
+      return { g, tiles: tilesOf };
+    }
+    g.position.set(p.x, 0, p.z);
+    const site = new THREE.Group(), body = new THREE.Group(); g.add(site, body);
+    for (const x of [-1, 1]) for (const z of [-1, 1]) cube(site, 0.14, 0.9, 0.14, 0x8a5d3b, x * (p.w / 2 - 0.15), 0.45, z * (p.d / 2 - 0.15));
+    cube(site, p.w - 0.3, 0.08, p.d - 0.3, 0x8b7355, 0, 0.04, 0);
+    shapes[p.kind](body, i);
+    return { g, site, body };
+  });
+  function setPlot(i, progress, wanted) {
+    const t = town[i];
+    t.g.visible = progress > 0 || wanted;
+    if (t.tiles) { const n = Math.floor(progress * t.tiles.length); t.tiles.forEach((tile, k) => { tile.visible = k < n; }); return; }
+    t.site.visible = progress < 1;
+    t.body.visible = progress > 0.02;
+    t.body.scale.y = Math.max(0.05, progress);
+  }
+
+  /* ---------- bears ---------- */
+  const bearParts = {
+    body: [new THREE.BoxGeometry(0.8, 0.65, 1.15), mat(0x7a3b22), 0, 0.65, 0],
+    head: [new THREE.BoxGeometry(0.55, 0.5, 0.45), mat(0x8a4529), 0, 1.05, 0.7],
+    earL: [new THREE.BoxGeometry(0.16, 0.18, 0.12), mat(0x5a2a18), -0.2, 1.38, 0.66],
+    earR: [new THREE.BoxGeometry(0.16, 0.18, 0.12), mat(0x5a2a18), 0.2, 1.38, 0.66],
+    eyes: [new THREE.BoxGeometry(0.34, 0.08, 0.04), new THREE.MeshBasicMaterial({ color: 0xff3b30 }), 0, 1.12, 0.94],
+    legs: [new THREE.BoxGeometry(0.75, 0.34, 0.95), mat(0x5a2a18), 0, 0.17, 0]
+  };
+  const bearMeshes = Object.values(bearParts).map(([geo, material, x, y, z]) => {
+    const mesh = new THREE.InstancedMesh(geo, material, 64);
+    mesh.frustumCulled = false; mesh.count = 0; scene.add(mesh);
+    return { mesh, offset: new THREE.Matrix4().makeTranslation(x, y, z) };
+  });
+  function drawBears(list, t) {
+    list.forEach((b, i) => {
+      root.position.set(b.x, b.walking ? Math.abs(Math.sin(t * 7 + b.id)) * 0.12 : 0, b.z);
+      root.rotation.set(b.walking ? 0 : -0.25 - Math.sin(t * 6 + b.id) * 0.2, b.yaw, 0);
+      root.scale.setScalar(1.25); root.updateMatrix();
+      for (const { mesh, offset } of bearMeshes) mesh.setMatrixAt(i, out.multiplyMatrices(root.matrix, offset));
+    });
+    for (const { mesh } of bearMeshes) { mesh.count = list.length; mesh.instanceMatrix.needsUpdate = true; }
+  }
+
   // Day and night follow the server clock, so everyone has the same sky.
-  const DAY = new THREE.Color(0x87b8e8), NIGHT = new THREE.Color(0x141c38);
+  const DAY = new THREE.Color(0x87b8e8), NIGHT = new THREE.Color(0x3a4a78);
   function drawSky(serverMs, t) {
     const light = Math.max(0, Math.min(1, 0.5 + Math.sin((serverMs / 600000) * Math.PI * 2) * 0.9));
     scene.background.copy(NIGHT).lerp(DAY, light);
     scene.fog.color.copy(scene.background);
-    hemi.intensity = 0.7 + light * 0.9;
-    sun.intensity = 0.25 + light * 1.4;
+    hemi.intensity = 1.15 + light * 0.5;
+    sun.intensity = 0.7 + light * 0.95;
     crystal.position.y = 4.2 + Math.sin(t * 1.5) * 0.25;
     spinners.forEach((s) => { s.rotation.y = t; });
+    sails.forEach((s) => { s.rotation.z = t * 0.8; });
     beacons.forEach((b, i) => { b.material.emissiveIntensity = 0.35 + 0.5 * Math.abs(Math.sin(t * 2 + i * 1.7)); });
   }
 
@@ -251,7 +331,7 @@ export function createScene(canvas, world, maxAgents = 5000) {
     camera.position.copy(controls.target).addScaledVector(dir, distance);
   }
   return {
-    drawAgents, drawSky, follow, zoomTo, overview, toScreen, camera, controls,
+    drawAgents, drawBears, setPlot, drawSky, follow, zoomTo, overview, toScreen, camera, controls,
     render() { controls.update(); renderer.render(scene, camera); }
   };
 }

@@ -1,6 +1,7 @@
 'use strict';
 // The island: land, water, buildings, decoration and walking routes. The server owns it; browsers draw what it describes.
 const { mulberry } = require('./random');
+const { KINDS, WANTED, ROAD_RINGS } = require('./plots');
 
 const SIZE = 96, HALF = SIZE / 2;
 const WATER = 0, GRASS = 1, SAND = 2, ROAD = 3, PLAZA = 4, SOIL = 5, ROCK = 6, WOOD = 7;
@@ -62,13 +63,54 @@ function createMap() {
       for (let cx = toCell(b.x - b.w / 2); cx <= toCell(b.x + b.w / 2 - 0.01); cx++) blocked[idx(cx, cz)] = 1;
   }
 
+  // Ground is set aside now for everything a realm might build, so routes never have to change later.
+  const reserved = new Uint8Array(SIZE * SIZE);
+  const fits = (x0, z0, w, d) => {
+    for (let cz = z0 - 1; cz <= z0 + d; cz++) for (let cx = x0 - 1; cx <= x0 + w; cx++) {   // one clear cell all round
+      if (cx < 0 || cz < 0 || cx >= SIZE || cz >= SIZE) return false;
+      const i = idx(cx, cz), x = centre(cx), z = centre(cz);
+      if (reserved[i] || blocked[i] || ground[i] !== GRASS || Math.hypot(x, z) < 8) return false;
+      if (STATIONS.some((s) => Math.hypot(x - s.x, z - s.z) < s.r + 1)) return false;
+    }
+    return true;
+  };
+  const spots = [];
+  for (let cz = 0; cz < SIZE; cz++) for (let cx = 0; cx < SIZE; cx++) spots.push([cx, cz, rnd() * 9]);
+  const plots = [];
+  for (const [kind, need] of WANTED) {   // big ones first; each takes the free spot nearest its preferred distance
+    const { w, d } = KINDS[kind], ideal = kind === 'tower' ? 34 : kind === 'house' ? 0 : 17;
+    const score = ([cx, cz, jitter]) => Math.abs(Math.hypot(centre(cx) + (w - 1) / 2, centre(cz) + (d - 1) / 2) - ideal) + jitter;
+    let best = null, bestScore = Infinity;
+    for (const spot of spots) {
+      const s = score(spot);
+      if (s < bestScore && fits(spot[0], spot[1], w, d)) { best = spot; bestScore = s; }
+    }
+    if (!best) continue;
+    for (let z = best[1]; z < best[1] + d; z++) for (let x = best[0]; x < best[0] + w; x++) reserved[idx(x, z)] = 1;
+    plots.push({ kind, need, x: best[0] - HALF + w / 2, z: best[1] - HALF + d / 2, w, d });
+  }
+  for (const [radius, needs] of ROAD_RINGS) needs.forEach((need, part) => {
+    const cells = [], seen = new Set();
+    for (let a = part / needs.length; a < (part + 1) / needs.length; a += 0.002) {
+      const cx = toCell(Math.cos(a * Math.PI * 2) * radius), cz = toCell(Math.sin(a * Math.PI * 2) * radius), i = idx(cx, cz);
+      if (!seen.has(i) && ground[i] === GRASS && !reserved[i] && !blocked[i]) cells.push([centre(cx), centre(cz)]);
+      seen.add(i);
+    }
+    if (!cells.length) return;
+    const mid = cells[cells.length >> 1];
+    plots.push({ kind: 'road', need, x: mid[0], z: mid[1], cells });
+  });
+  plots.sort((a, b) => a.need - b.need);
+  for (const p of plots) if (p.kind === 'road') for (const [x, z] of p.cells) reserved[idx(toCell(x), toCell(z))] = 2;
+  for (let i = 0; i < reserved.length; i++) if (reserved[i] === 1) blocked[i] = 1;
+
   const clearOfWork = (x, z, pad) => Math.hypot(x, z) > 9 && STATIONS.every((s) =>
     Math.hypot(x - s.x, z - s.z) > s.r + pad && (Math.abs(x - s.building.x) > s.building.w / 2 + 1 || Math.abs(z - s.building.z) > s.building.d / 2 + 1));
   const scatter = (kind, count, pick) => {
     let placed = 0;
     for (let tries = 0; placed < count && tries < count * 40; tries++) {
       const p = pick(), cx = toCell(p.x), cz = toCell(p.z), i = idx(cx, cz);
-      if (blocked[i] || ground[i] !== GRASS || !clearOfWork(p.x, p.z, 0.8)) continue;
+      if (blocked[i] || reserved[i] || ground[i] !== GRASS || !clearOfWork(p.x, p.z, 0.8)) continue;
       blocked[i] = 1;
       decor.push({ k: kind, x: centre(cx), z: centre(cz), s: +(0.75 + rnd() * 0.6).toFixed(2), r: +(rnd() * 6.28).toFixed(2) });
       placed++;
@@ -84,7 +126,7 @@ function createMap() {
   const reach = field(blocked, toCell(PORTAL.x), toCell(PORTAL.z));
   for (let i = 0; i < blocked.length; i++) if (reach[i] < 0) blocked[i] = 1;
 
-  return { size: SIZE, ground, blocked, decor, stations: STATIONS, portal: PORTAL };
+  return { size: SIZE, ground, blocked, decor, plots, stations: STATIONS, portal: PORTAL };
 }
 
 // Walking distance from every cell to one destination (8 directions, without cutting corners).
@@ -123,7 +165,10 @@ function createRouter(map) {
   const cache = new Map();
   const fieldFor = (goal) => {
     let f = cache.get(goal);
-    if (!f) { f = field(map.blocked, goal % SIZE, (goal / SIZE) | 0); cache.set(goal, f); }
+    if (!f) {
+      if (cache.size >= 1500) cache.clear();   // keeps memory bounded when goals move, as in a fight
+      f = field(map.blocked, goal % SIZE, (goal / SIZE) | 0); cache.set(goal, f);
+    }
     return f;
   };
   const open = (x, z) => !map.blocked[idx(toCell(x), toCell(z))];

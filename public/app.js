@@ -3,6 +3,7 @@ import { createScene } from './scene.js';
 
 const $ = (id) => document.getElementById(id);
 const agents = new Map();   // id -> agent
+let built = [], raid = null, summary = null;
 let offset = null, scene, world, followId = null, hoverAt = null, tab = 'holders';
 const ca = location.pathname.split('/')[2];
 const embed = new URLSearchParams(location.search).has('embed');   // the live preview on the front page
@@ -33,13 +34,11 @@ function place(a, now) {
   const L = a.lengths, total = L[L.length - 1], d = Math.max(0, ((now - a.t0) / 1000) * a.spd);
   a.booting = (now - a.born) / 2500;
   a.walking = d < total;
-  a.working = !a.walking && a.booting >= 1 && !!a.st;
+  a.working = !a.walking && a.booting >= 1 && a.anim !== 'idle';
   if (!a.walking) {
     [a.x, a.z] = a.p[a.p.length - 1];
-    if (a.working) {   // face the building, except fishers, who face the sea
-      const s = world.stations.find((q) => q.id === a.st);
-      a.yaw = a.anim === 'cast' ? 0 : Math.atan2(s.building.x - a.x, s.building.z - a.z);
-    }
+    // Face the work or the foe; fishers face the sea.
+    if (a.working) a.yaw = a.face ? Math.atan2(a.face[0] - a.x, a.face[1] - a.z) : 0;
     return;
   }
   let i = 1;
@@ -50,6 +49,47 @@ function place(a, now) {
 }
 
 const activity = (a) => (a.walking && a.st && !a.carry ? 'Walking to ' + world.stations.find((s) => s.id === a.st).name : a.act);
+
+/* ---------- the realm: town and raids ---------- */
+function drawTown(i) { scene.setPlot(i, built[i], !!summary && world.plots[i].need <= (summary.holders || 0)); }
+function setSummary(s) {
+  if (!s) return;
+  summary = s;
+  $('age').textContent = `${s.age} · ${s.built} buildings` + (s.next ? ` · ${s.next.name} at ${s.next.need} holders` : '');
+}
+function setRaid(r) {
+  raid = r && { id: r.id, ends: r.ends, bears: new Map(r.bears.map((b) => [b.id, b])) };
+  showRaid();
+}
+function showRaid() {
+  const left = raid ? Array.from(raid.bears.values()).filter((b) => !b.dead).length : 0;
+  $('raid').hidden = !left;
+  if (left) $('raid').textContent = `Bear raid! ${left} left. Tap to watch.`;
+}
+function bears(now) {
+  if (!raid) return [];
+  const out = [];
+  for (const b of raid.bears.values()) {
+    if (b.dead || now < b.t0) continue;
+    let left = ((now - b.t0) / 1000) * b.spd, i = 1;
+    for (; i < b.p.length; i++) {
+      const len = Math.hypot(b.p[i][0] - b.p[i - 1][0], b.p[i][1] - b.p[i - 1][1]);
+      if (left < len) break;
+      left -= len;
+    }
+    const walking = i < b.p.length, k = Math.min(i, b.p.length - 1), from = b.p[Math.max(0, k - 1)], to = b.p[k];
+    const f = walking ? left / (Math.hypot(to[0] - from[0], to[1] - from[1]) || 1) : 1;
+    out.push({ id: b.id, x: from[0] + (to[0] - from[0]) * f, z: from[1] + (to[1] - from[1]) * f, yaw: Math.atan2(to[0] - from[0], to[1] - from[1]), walking });
+  }
+  return out;
+}
+
+$('raid').addEventListener('click', () => {
+  const [bear] = bears(serverNow());
+  if (!bear) return;
+  followAgent(null);
+  scene.zoomTo(bear, 24);
+});
 
 /* ---------- panels ---------- */
 function setCounts(d) {
@@ -97,7 +137,7 @@ $('overview').addEventListener('click', () => { say(''); followAgent(null); scen
 $('feedToggle').addEventListener('click', () => { const min = $('activity').classList.toggle('min'); $('feedToggle').setAttribute('aria-expanded', String(!min)); });
 
 /* ---------- leaderboards ---------- */
-const NOTES = { holders: 'Biggest balances.', longest: 'Time holding, counted from when this site first saw the wallet.', workers: 'Crates delivered to the Market.' };
+const NOTES = { defenders: 'Bears felled.', holders: 'Biggest balances.', longest: 'Time holding, counted from when this site first saw the wallet.', workers: 'Crates delivered to the Market.' };
 async function drawBoard() {
   if ($('board').hidden || document.hidden) return;
   const shown = tab;
@@ -108,7 +148,7 @@ async function drawBoard() {
   $('rows').replaceChildren(...data[tab].map((row) => {
     const li = document.createElement('li'), b = document.createElement('button'), name = document.createElement('span'), value = document.createElement('span');
     name.textContent = row.n || row.w.slice(0, 4) + '...' + row.w.slice(-4);
-    value.textContent = tab === 'holders' ? `${amount(row.bal)} (${percent(row.pct)})` : tab === 'longest' ? heldFor(row.since) : String(row.crates);
+    value.textContent = tab === 'holders' ? `${amount(row.bal)} (${percent(row.pct)})` : tab === 'longest' ? heldFor(row.since) : String(tab === 'defenders' ? row.kills : row.crates);
     b.type = 'button'; b.title = row.w; b.append(name, value);
     b.addEventListener('click', () => findAgent(row.w));
     li.append(b);
@@ -183,6 +223,7 @@ function connect() {
   on('snapshot', (d) => {
     syncClock(d.now); setCounts(d);
     agents.clear(); d.agents.forEach(upsert);
+    setSummary(d.summary); built = d.progress; built.forEach((_, i) => drawTown(i)); setRaid(d.raid);
     $('conn').textContent = 'Live';
     const wanted = decodeURIComponent((location.hash.match(/^#agent=(.+)$/) || [])[1] || '');
     if (wanted) findAgent(wanted);
@@ -194,8 +235,22 @@ function connect() {
     for (const [id, bal, pct, rank] of d.hold || []) { const a = agents.get(id); if (a) Object.assign(a, { bal, pct, rank }); }
     if (followId !== null && !agents.has(followId)) { followAgent(null); say('That agent powered down because its holder left.'); }
     addFeed(d.feed);
+    const age = summary && summary.age + summary.built;
+    setSummary(d.summary);
+    for (const [i, p] of d.built || []) { built[i] = p; drawTown(i); }
+    if (summary && age !== summary.age + summary.built) built.forEach((_, i) => drawTown(i));
+    for (const [kind, data] of d.events || []) {
+      if (kind === 'raid') setRaid(data);
+      else if (kind === 'raidEnd') setRaid(null);
+      else if (raid && raid.bears.has(data)) { raid.bears.get(data).dead = true; showRaid(); }
+    }
   });
-  on('clock', (d) => { syncClock(d.now); setCounts(d); });
+  on('clock', (d) => {
+    syncClock(d.now); setCounts(d);
+    const before = summary && summary.holders;
+    setSummary(d.summary);
+    if (summary && before !== summary.holders) built.forEach((_, i) => drawTown(i));
+  });
   stream.onerror = () => {
     $('conn').textContent = 'Reconnecting';
     if (stream.readyState === EventSource.CLOSED) setTimeout(connect, 5000);   // the browser gave up, for example when the world was full
@@ -238,6 +293,7 @@ async function start() {
     list.length = 0;
     for (const a of agents.values()) { place(a, now); list.push(a); }
     scene.drawAgents(list, t);
+    scene.drawBears(bears(now), t);
     scene.drawSky(now, t);
     const me = agents.get(followId);
     scene.follow(me, t);
@@ -249,7 +305,7 @@ async function start() {
       $('cAct').textContent = activity(me);
       $('cAddr').textContent = me.w;
       $('cHold').textContent = me.rank ? `Holds ${amount(me.bal)} ${world.symbol} (${percent(me.pct)} of supply), #${me.rank} holder` : '';
-      $('cDone').textContent = 'Crates delivered: ' + me.done;
+      $('cDone').textContent = `Crates delivered: ${me.done} · Bears felled: ${me.kills}`;
     }
   }
   requestAnimationFrame(frame);

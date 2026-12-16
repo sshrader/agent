@@ -38,7 +38,7 @@ const saved = store.load();
 const coins = new Map();   // ca (or 'demo') -> running coin
 
 const clean = (v, max) => String(v || '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, max);
-const recordsFrom = (rows) => new Map(Object.entries(rows || {}).map(([w, [since, crates, gone]]) => [w, { since, crates, gone }]));
+const recordsFrom = (rows) => new Map(Object.entries(rows || {}).map(([w, [since, crates, gone, kills]]) => [w, { since, crates, gone, kills: kills || 0 }]));
 
 const shortName = (ca) => ca.slice(0, 4) + '...' + ca.slice(-4);
 // A coin added without a name or ticker gets the ones stored on the chain.
@@ -55,7 +55,7 @@ function start(config) {
   const demo = config.ca === 'demo';
   const old = coins.get(config.ca);
   if (old) old.stop();
-  const coin = old || createCoin({ map, router, maxAgents: MAX_AGENTS, records: recordsFrom(saved.records[config.ca]) });
+  const coin = old || createCoin({ map, router, maxAgents: MAX_AGENTS, records: recordsFrom(saved.records[config.ca]), town: saved.towns[config.ca] });
   coin.config = config;
   coin.viewers = coin.viewers || new Set();
   coin.status = { holders: null, error: null };
@@ -101,15 +101,19 @@ for (const c of saved.coins) start(c);
 demoIfEmpty();
 
 function save() {
-  const list = [], records = {};
+  const list = [], records = {}, towns = {};
   for (const [ca, coin] of coins) {
     if (ca === 'demo') continue;
     list.push(coin.config);
-    records[ca] = Object.fromEntries(Array.from(coin.records, ([w, r]) => [w, [r.since, r.crates, r.gone]]));
+    records[ca] = Object.fromEntries(Array.from(coin.records, ([w, r]) => [w, [r.since, r.crates, r.gone, r.kills]]));
+    towns[ca] = coin.sim.town.progress.map((p) => +p.toFixed(3));
   }
-  try { store.save({ coins: list, records }); return true; } catch (e) { console.error('Could not save: ' + e.message); return false; }
+  try { store.save({ coins: list, records, towns }); return true; } catch (e) { console.error('Could not save: ' + e.message); return false; }
 }
 setInterval(save, 30000);
+// Bears also turn up on their own now and then, in realms somebody is watching.
+const RAID_MINUTES = num(env.RAID_MINUTES, 6, 0, 1440);
+if (RAID_MINUTES) setInterval(() => { for (const coin of coins.values()) if (coin.viewers.size) coin.sim.startRaid(); }, RAID_MINUTES * 60000);
 for (const signal of ['SIGTERM', 'SIGINT']) process.on(signal, () => { save(); process.exit(0); });
 
 /* ---------- live stream ---------- */
@@ -118,7 +122,7 @@ function send(res, text) {
   if (res.writableLength > 4e6) { res.destroy(); return; }   // too slow to keep up: it will reconnect and start fresh
   res.write(text);
 }
-const counts = (coin) => ({ now: Date.now(), total: coin.sim.agents.size, viewers: coin.viewers.size, chain: coin.status });
+const counts = (coin) => ({ now: Date.now(), total: coin.sim.agents.size, viewers: coin.viewers.size, chain: coin.status, summary: coin.sim.town.summary() });
 const viewerCount = () => Array.from(coins.values()).reduce((n, c) => n + c.viewers.size, 0);
 
 setInterval(() => {
@@ -221,12 +225,16 @@ async function admin(req, res, route) {
   if (failures >= 20) return json(req, res, 429, { error: 'Too many wrong passwords. Wait a minute.' });
   if (!isAdmin(req)) { failures++; return json(req, res, 401, { error: 'Wrong admin password.' }); }
   try {
-    if (route === '/api/admin/coins' && req.method === 'POST') await addCoin(await readBody(req));
+    if (route.startsWith('/api/admin/raid/') && req.method === 'POST') {
+      const coin = coins.get(route.slice('/api/admin/raid/'.length));
+      if (!coin) return json(req, res, 404, { error: 'No such coin.' });
+      if (!coin.sim.startRaid()) return json(req, res, 409, { error: 'A raid is already under way, or the realm has too few workers.' });
+    } else if (route === '/api/admin/coins' && req.method === 'POST') await addCoin(await readBody(req));
     else if (route.startsWith('/api/admin/coins/') && req.method === 'DELETE') {
       const ca = route.slice('/api/admin/coins/'.length);
       if (ca === 'demo' || !coins.has(ca)) return json(req, res, 404, { error: 'No such coin.' });
       if (ca === envCa) return json(req, res, 409, { error: 'This coin comes from TOKEN_CA. Remove that variable on the server first.' });
-      drop(ca); delete saved.records[ca]; demoIfEmpty();
+      drop(ca); delete saved.records[ca]; delete saved.towns[ca]; demoIfEmpty();
     } else if (!(route === '/api/admin/coins' && req.method === 'GET')) return json(req, res, 404, { error: 'Not found' });
     const stored = req.method === 'GET' ? true : save();
     return json(req, res, 200, { coins: Array.from(coins, coinSummary), temporary: TEMPORARY, stored });
@@ -259,7 +267,7 @@ const server = http.createServer((req, res) => {
     res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
     coin.viewers.add(res);
     req.on('close', () => coin.viewers.delete(res));
-    send(res, event('snapshot', Object.assign(counts(coin), { agents: coin.sim.snapshot() })));
+    send(res, event('snapshot', Object.assign(counts(coin), { agents: coin.sim.snapshot() }, coin.sim.realm())));
     return;
   }
 
